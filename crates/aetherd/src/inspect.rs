@@ -359,4 +359,22 @@ mod tests {
         s.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n");
         assert!(s.obs.warnings(true, false).contains(&"incomplete_stream"));
     }
+
+    /// Real llama-server b12774 payload (docs/facts/raw-20261202T155243/tool-call-length-nothink.txt):
+    /// a tool call cut by max_tokens is returned as finish_reason "length" with partial arguments
+    /// (F-14).
+    #[test]
+    fn real_b12774_nonstream_tool_call_cut_by_length() {
+        let v: Value = serde_json::from_str(
+            r#"{"choices":[{"finish_reason":"length","index":0,"message":{"role":"assistant","content":"","tool_calls":[{"type":"function","function":{"name":"write_file","arguments":"{\"path\": \"poem.txt\", \"content\": \"Once upon a time, there"},"id":"iG1cF3xmO22KsEdFBazUkBLYOHFi8syS"}]}}],"created":1796226785,"model":"probe","system_fingerprint":"b12774-171527522","object":"chat.completion","usage":{"completion_tokens":30,"prompt_tokens":163,"total_tokens":193,"prompt_tokens_details":{"cached_tokens":160}},"id":"chatcmpl-qms1wccGagAZ51L2CuZiTmeUzr5CdsxU","timings":{"cache_n":160,"prompt_n":3,"prompt_ms":9.619,"prompt_per_token_ms":3.2063333333333333,"prompt_per_second":311.88273209273314,"predicted_n":30,"predicted_ms":242.983,"predicted_per_token_ms":8.378724137931034,"predicted_per_second":119.34991336842495}}"#,
+        )
+        .unwrap();
+        let mut o = Observed::default();
+        o.observe(&v);
+        assert_eq!(o.tool_calls, 1);
+        assert_eq!(o.cached_tokens, Some(160), "F-13: cached tokens from the real payload");
+        let w = o.warnings(false, true);
+        assert!(w.contains(&"tool_call_cut_by_length"), "{w:?}");
+        assert!(w.contains(&"invalid_tool_call_json"), "{w:?}");
+    }
 }

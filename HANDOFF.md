@@ -48,7 +48,7 @@ llama.cpp and MLX are credited visibly.
 │               PID sweep, drained pipes, watch-channel state, crash backoff         │
 │  [Phase 2] presets/, conformance/, knowledge/ (+MCP)   [Phase 4] arbiter, compare  │
 └────────────────────┬──────────────────────────────────────────────────────────────┘
-                     │ 127.0.0.1:<random port> + engine API key (Unix socket once F-16 verified)
+                     │ 127.0.0.1:<random port> + engine API key (TCP kept: F-16 ok, but children are TCP anyway, F-22)
 ┌────────────────────▼───────────────┐   ┌──────────────────────────────────────────┐
 │ llama-server (router mode, pinned  │   │ optional external: oMLX / Llama App /     │
 │ official release, unmodified)      │   │ manual server via `upstream_override`     │
@@ -82,10 +82,47 @@ aether/
     └── tests/{gateway,supervisor}.rs
 ```
 
-## 4. Current status (end of scaffolding session)
+## 4. Current status (end of Phase 0 session, 2026-12-02)
 
-**Built and verified on Linux** (`cargo test` has 25 passing tests; `cargo clippy --all-targets -D warnings`
-and `cargo fmt --check` are clean):
+**Phase 0 / Gate 0: done** on the target Mac (macOS arm64, Darwin 27.2, 16 GB, Rust 1.100.1).
+Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `raw-20261202T155243/`.
+
+- Engine pinned in `engines.lock`: official llama.cpp **b12774** (= release v1.1.0), SHA-256
+  checked. Local copy unpacked in the gitignored `.engines/llama-b12774/`. Test model
+  `ggml-org/Qwen3-0.6B-GGUF:Q8_0` is in the HF cache.
+- F-01…F-16 are VERIFIED or CHANGED except F-17 (Phase 2). New facts F-04b/c and F-22…F-24.
+- `aetherd run` supervising the real router served chat (non-stream and stream), Messages,
+  `/v1/models`, a 400 context overflow and a length-cut tool call (with
+  `x-aether-warnings: tool_call_cut_by_length,invalid_tool_call_json`) through the gateway. 401
+  without a token, 403 on a forged Host. SIGTERM leaves no router or child. After `kill -9` of
+  aetherd, the restart sweeps the orphaned router **and** its child (F-23).
+- Code changes: the engine's `--cors-origins` now defaults to `http://127.0.0.1:<gateway_port>`
+  (`Config::resolved_engine`, F-07/F-22); `default-run = "aetherd"` so `cargo run -- print-args`
+  works; a real-payload inspector test; `scripts/probe.sh` uses presets and adds F-05, F-11, F-12
+  and F-14 probes. Readiness (F-09) and `api_key_mode = "file"` (F-03) were confirmed, not changed.
+- **Security gap found (F-22):** router children listen on loopback TCP **without the API key**,
+  and the router drops `api-key-file` even from presets. Local processes can bypass the engine
+  key. CORS now blocks browsers. Upstream draft: `docs/upstream/router-child-auth.md`. Document it
+  in the README threat model.
+
+**Facts that change Phase 1 plans (§6):**
+- Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
+  model by default.
+- Item 3 (router API): `/models` has **no `memory` object** (F-10), so memory must come from
+  `phys_footprint` of children (F-15), not the router.
+- Item 4 (presets): the router downloads only via a preset `hf-repo` (F-04b). Preset keys are
+  long flag names without `--`. Quantized V cache needs `flash-attn = on` (F-02, verified
+  failure).
+- Item 5 (recorder): n_ctx comes from `/props?model=` or `/models` `meta.n_ctx`, **not**
+  `context_length` (F-11). Overflow is a 400 `exceed_context_size_error` with `n_prompt_tokens` and
+  `n_ctx`, even for streams (F-12). Captured payloads are in `docs/facts/raw-20261202T155243/`.
+
+**Still UNVERIFIED:** F-05 memory release while sleeping; F-15 cross-check against Activity
+Monitor; F-17 (Phase 2); F-18 default wired limit (needs sudo); F-20; the Linux x64 asset (hash
+recorded, not run); M-03.
+
+**Scaffold** (from the previous session; now green on macOS too: 28 tests, `cargo clippy
+--all-targets -- -D warnings` and `cargo fmt --check` clean):
 
 - Supervisor: router-mode args (no `-m`), random loopback port, API key file, process group,
   SIGTERM→grace→SIGKILL to the whole group, PID file plus sweep of a stale engine after a daemon
@@ -106,7 +143,6 @@ and `cargo fmt --check` are clean):
   forged Host, after `kill -9` of the daemon the stale engine is swept on restart, and SIGTERM
   leaves no processes.
 
-**Not yet verified:** nothing has run against a real `llama-server` or on macOS. That is Phase 0.
 
 ## 5. Ground rules (also in CLAUDE.md)
 
@@ -234,11 +270,12 @@ model re-uploads on Hugging Face.
 ## 7. Where to start (next session)
 
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
-   you change anything.
-2. If you are on the user's Mac: do **Phase 0** (run `scripts/probe.sh`, fill in FACTS.md and
-   `engines.lock`). If you are not on the target machine, do Phase 1 items 1, 2, 6 and 7, which
-   don't depend on unverified facts, and leave items 3–5 for after Phase 0.
-3. Work one sub-step per PR, writing its gate test first.
+   you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
+2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
+   Suggested order: 1 (per-client tokens), 2 (priority), 6 (logs), 7 (install-agent), then 4, 3
+   and 5. Add the F-22 threat-model note to README early.
+3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
+   `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
 
 ## 8. Using it today (with the fixture or a real engine)
 

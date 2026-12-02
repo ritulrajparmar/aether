@@ -68,8 +68,9 @@ pub struct EngineConfig {
     /// `--metrics` (Prometheus endpoint on the engine)
     pub metrics: bool,
     pub api_key_mode: ApiKeyMode,
-    /// `--cors-origins <value>`. Left unset until VERIFIED in FACTS.md; the engine is only
-    /// reachable on loopback with an API key anyway.
+    /// `--cors-origins <value>` (comma-separated). Unset means `http://127.0.0.1:<gateway_port>`:
+    /// the engine defaults to `*` (F-07), and router children inherit this flag but not the API
+    /// key (F-22). Set `"*"` only if you know why.
     pub cors_origins: Option<String>,
     /// Appended verbatim, after every generated flag. Nothing in llama.cpp is hidden.
     pub extra_args: Vec<String>,
@@ -128,6 +129,19 @@ impl Config {
         Ok(cfg)
     }
 
+    /// Engine config with daemon-level defaults filled in. Use this, not `self.engine`, to build
+    /// the llama-server command line.
+    pub fn resolved_engine(&self) -> EngineConfig {
+        let mut e = self.engine.clone();
+        if e.cors_origins.is_none() {
+            // A single origin: b12774 matches a comma list correctly but echoes the whole list
+            // as one (invalid) Access-Control-Allow-Origin value (F-07). The gateway strips
+            // Origin before forwarding, so the engine never needs more than this.
+            e.cors_origins = Some(crate::auth::loopback_origins(self.gateway_port)[0].clone());
+        }
+        e
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.gateway_port == 0 {
             anyhow::bail!("gateway_port must be non-zero");
@@ -155,6 +169,33 @@ mod tests {
     #[test]
     fn unknown_keys_rejected() {
         assert!(toml::from_str::<Config>("gateway_prot = 1").is_err());
+    }
+
+    // F-07 (VERIFIED, raw-20261202T155033/cors.txt): the engine's default CORS is `*` and it
+    // reflects any Origin. Router children inherit --cors-origins but NOT the API key (F-22), so
+    // the default must be the gateway's own loopback origins.
+    #[test]
+    fn engine_cors_defaults_to_gateway_loopback_origins() {
+        let c = Config {
+            gateway_port: 47615,
+            ..Default::default()
+        };
+        let e = c.resolved_engine();
+        assert_eq!(
+            e.cors_origins.as_deref(),
+            Some("http://127.0.0.1:47615"),
+            "one origin: b12774 echoes a comma list verbatim as an invalid Access-Control-Allow-Origin"
+        );
+    }
+
+    #[test]
+    fn engine_cors_explicit_value_kept() {
+        let mut c = Config::default();
+        c.engine.cors_origins = Some("http://127.0.0.1:3000".into());
+        assert_eq!(
+            c.resolved_engine().cors_origins.as_deref(),
+            Some("http://127.0.0.1:3000")
+        );
     }
 
     #[test]

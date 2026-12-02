@@ -1,5 +1,6 @@
 [package]
 name = "aetherd"
+default-run = "aetherd"
 description = "Aether: open local-AI control plane (supervisor + secure gateway + flight recorder over llama-server router mode)"
 version.workspace = true
 edition.workspace = true
@@ -31,6 +32,7 @@ tempfile = "3"
 
 [[bin]]
 name = "aetherd"
+default-run = "aetherd"
 path = "src/main.rs"
 
 # Test fixture only: a fake llama-server used by tests/supervisor.rs. Not shipped.

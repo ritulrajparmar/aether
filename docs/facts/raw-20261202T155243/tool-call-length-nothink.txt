@@ -1,0 +1,11 @@
+$ curl -H Authorization: Bearer probe-cc44d036366a5b66206ffd1a8e812ae8 -H Content-Type: application/json -d {"model":"probe","max_tokens":30,"chat_template_kwargs":{"enable_thinking":false},"tool_choice":"required","tools":[{"type":"function","function":{"name":"write_file","parameters":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}}}],"messages":[{"role":"user","content":"Write a long poem to poem.txt"}]} http://127.0.0.1:62409/v1/chat/completions
+HTTP/1.1 200 OK
+Server: llama.cpp
+Access-Control-Allow-Origin: 
+Connection: close
+X-Accel-Buffering: no
+Content-Type: application/json; charset=utf-8
+Keep-Alive: timeout=5, max=100
+Transfer-Encoding: chunked
+
+{"choices":[{"finish_reason":"length","index":0,"message":{"role":"assistant","content":"","tool_calls":[{"type":"function","function":{"name":"write_file","arguments":"{\"path\": \"poem.txt\", \"content\": \"Once upon a time, there"},"id":"iG1cF3xmO22KsEdFBazUkBLYOHFi8syS"}]}}],"created":1796226785,"model":"probe","system_fingerprint":"b12774-171527522","object":"chat.completion","usage":{"completion_tokens":30,"prompt_tokens":163,"total_tokens":193,"prompt_tokens_details":{"cached_tokens":160}},"id":"chatcmpl-qms1wccGagAZ51L2CuZiTmeUzr5CdsxU","timings":{"cache_n":160,"prompt_n":3,"prompt_ms":9.619,"prompt_per_token_ms":3.2063333333333333,"prompt_per_second":311.88273209273314,"predicted_n":30,"predicted_ms":242.983,"predicted_per_token_ms":8.378724137931034,"predicted_per_second":119.34991336842495}}
