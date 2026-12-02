@@ -36,6 +36,7 @@ session; their results are quoted in the row.
 | F-17 | Native Responses endpoint rejects Codex's non-`function` tool types | UNVERIFIED | conformance suite (Phase 2) |
 | F-22 | **Router children listen on `127.0.0.1:<random port>` with no API key.** A direct request to a child port without a key gets 200, even when the router has `--api-key-file` and the preset `[*]` section sets `api-key-file`. Any local process (any local user) can drive a loaded model, bypassing the engine key and the gateway. With `--cors-origins` set, a browser page on a foreign origin gets 403 from the child, so the remaining exposure is local processes only | VERIFIED | manual (child port from `/models` `status.args`; curl → 200). Upstream draft: `docs/upstream/router-child-auth.md` |
 | F-23 | Children share the router's process group, so aetherd's `killpg` reaches them: after `kill -9` of aetherd, the router and its child keep running; the next `aetherd run` sweeps both | VERIFIED | manual, real engine, 2026-12-02 |
+| F-25 | `-np, --parallel N` sets slots per model (default `-1` = auto, which gave 4); a preset key `parallel = 2` gives 2 (`/slots?model=` length and `/props` `total_slots`). **`GET /slots?model=X` and `/props?model=X` autoload an unloaded model** (`--models-autoload` is on by default), so aetherd only asks after `/models` reports `loaded`. With 2 slots, 2 requests show `is_processing: true` and the rest wait in the engine | VERIFIED | manual, 2026-12-02 (presets `[m]`, `[m2] parallel = 2`); `help.txt` |
 
 ## macOS
 

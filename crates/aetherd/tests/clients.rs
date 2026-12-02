@@ -8,6 +8,7 @@
 use aetherd::clients::ClientStore;
 use aetherd::gateway::{self, AppInner, Upstream};
 use aetherd::recorder::Recorder;
+use aetherd::scheduler::{Scheduler, SchedulerConfig};
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::get;
@@ -58,6 +59,7 @@ async fn env() -> Env {
         port: PORT,
         token: ADMIN.into(),
         clients,
+        scheduler: Scheduler::new(SchedulerConfig::default()),
         upstream: Upstream::Fixed {
             base_url: base,
             key: Some("engine-key".into()),

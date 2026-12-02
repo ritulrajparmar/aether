@@ -78,6 +78,14 @@ impl Identity {
         }
     }
 
+    /// Scheduling class. The admin token is the owner's own chat/UI: interactive.
+    pub fn priority(&self) -> Priority {
+        match self {
+            Identity::Admin => Priority::Interactive,
+            Identity::Client(c) => c.priority,
+        }
+    }
+
     pub fn is_admin(&self) -> bool {
         matches!(self, Identity::Admin)
     }

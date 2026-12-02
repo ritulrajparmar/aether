@@ -118,6 +118,27 @@ Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `ra
   client tokens are never forwarded). Mutation-checked. Real-engine smoke test passed.
 - Not done here: rate/concurrency limits per client (they arrive with item 2's priority classes).
 
+**Phase 1 item 2 (priority): done** on branch `phase1-priority` (stacked on `phase1-client-tokens`).
+- `scheduler.rs`: one admission gate per model; capacity = the model's slot count (default 4,
+  then read from `/slots?model=` once `/models` says the model is loaded, since the query
+  autoloads, F-25). Waiters go interactive > agent > batch, FIFO within a class.
+  `reserve_interactive` (default 1) keeps slots free of agent/batch work. One std `Mutex`, never
+  held across `.await`; permits are handed over through oneshot channels; cancelled waiters are
+  skipped. Permits are held until the response or stream ends.
+- The admin token is `interactive`; clients use their class. Scheduled paths: chat/completions,
+  completions, responses, messages, embeddings, rerank (`count_tokens`, `models` bypass).
+- 503 `queue_timeout` after `queue_timeout_secs` (default 600). On SIGTERM `Scheduler::close()`
+  refuses queued and new work (503 `shutting_down`) so shutdown waits only for running requests.
+- Recorder schema v2 adds `priority` and `queue_ms`. `/v1/aether/status` shows per-model
+  `capacity`, `discovered`, `in_use` and `waiting` per class. Config section `[scheduler]`.
+- Gate tests in `tests/priority.rs` (interactive starts within one slot turnover behind four
+  queued agents with no reserve; starts at once with a reserve; batch yields to agent; timeout;
+  shutdown). 20 runs without a flake; reversing the dispatch order fails them.
+- Real engine (`parallel = 2`): discovered 2 slots; with 5 agents queued an interactive request
+  took 0.15 s (`queue_ms` 0); SIGTERM with 5 queued exited in 2.0 s.
+- Not done: per-client rate/concurrency limits (a separate sub-step); weighting between agent and
+  batch beyond strict priority (no evidence of need yet).
+
 **Facts that change Phase 1 plans (§6):**
 - Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
   model by default.
@@ -285,7 +306,7 @@ model re-uploads on Hugging Face.
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
    you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
 2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
-   Item 1 is done (§4). Suggested order: 2 (priority), 6 (logs), 7 (install-agent), then 4, 3
+   Items 1 and 2 are done (§4). Suggested order: 6 (logs), 7 (install-agent), then 4, 3
    and 5. Add the F-22 threat-model note to README early.
 3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
    `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
