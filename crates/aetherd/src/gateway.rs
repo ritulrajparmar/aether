@@ -1,0 +1,482 @@
+//! The gateway: the only port clients talk to.
+//!
+//! * Every request: Host allow-list (DNS rebinding), Origin allow-list, bearer token.
+//! * `/v1/*` passthrough to the engine with upstream status + headers preserved
+//!   (never forces `text/event-stream`), engine key swapped in for the client token.
+//! * Non-streaming responses get an `x-aether-warnings` header when the inspector finds a
+//!   problem; every request becomes a flight-recorder row.
+
+use crate::auth;
+use crate::inspect::{Observed, SseInspector};
+use crate::recorder::{Recorder, RequestRecord};
+use crate::supervisor::EngineState;
+use axum::body::{Body, Bytes};
+use axum::extract::{Query, Request, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get};
+use axum::{Json, Router};
+use futures::Stream;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use tokio::sync::watch;
+
+/// Request bodies are buffered (to read `model`/`stream` for the recorder). Long agent
+/// contexts are a few MB; 256 MB leaves room for base64 images.
+pub const MAX_REQUEST_BYTES: usize = 256 * 1024 * 1024;
+/// Non-streaming responses are buffered to attach warning headers.
+pub const MAX_BUFFERED_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
+
+/// OpenAI / Anthropic compatible paths that are forwarded. Anything else under /v1 is 404,
+/// so engine admin endpoints are never exposed by accident.
+pub const PASSTHROUGH: &[&str] = &[
+    "/v1/chat/completions",
+    "/v1/completions",
+    "/v1/responses",
+    "/v1/messages",
+    "/v1/messages/count_tokens",
+    "/v1/embeddings",
+    "/v1/rerank",
+    "/v1/models",
+];
+
+#[derive(Clone)]
+pub enum Upstream {
+    /// llama-server supervised by aetherd.
+    Supervised {
+        state: watch::Receiver<EngineState>,
+        key: String,
+    },
+    /// Externally managed server (Llama App, oMLX, manual llama-server).
+    Fixed { base_url: String, key: Option<String> },
+}
+
+impl Upstream {
+    fn resolve(&self) -> Result<(String, Option<String>), Response> {
+        match self {
+            Upstream::Fixed { base_url, key } => Ok((base_url.clone(), key.clone())),
+            Upstream::Supervised { state, key } => match &*state.borrow() {
+                EngineState::Ready { base_url, .. } => Ok((base_url.clone(), Some(key.clone()))),
+                EngineState::Starting { .. } => {
+                    let mut r = api_error(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "engine_starting",
+                        "llama-server is starting",
+                    );
+                    r.headers_mut()
+                        .insert(header::RETRY_AFTER, HeaderValue::from_static("2"));
+                    Err(r)
+                }
+                EngineState::Failed { reason, .. } => Err(api_error(
+                    StatusCode::BAD_GATEWAY,
+                    "engine_failed",
+                    &format!("llama-server unavailable: {reason}"),
+                )),
+                EngineState::Stopped => Err(api_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "engine_stopped",
+                    "llama-server is stopped",
+                )),
+            },
+        }
+    }
+
+    pub fn status_json(&self) -> Value {
+        match self {
+            Upstream::Fixed { base_url, .. } => json!({"mode": "external", "base_url": base_url}),
+            Upstream::Supervised { state, .. } => json!({"mode": "supervised", "engine": &*state.borrow()}),
+        }
+    }
+}
+
+pub struct AppInner {
+    pub port: u16,
+    pub token: String,
+    pub upstream: Upstream,
+    pub http: reqwest::Client,
+    pub recorder: Recorder,
+    pub logs: Option<crate::logring::LogRing>,
+}
+
+pub type AppState = Arc<AppInner>;
+
+pub fn http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(5))
+        // No total timeout: long generations are legitimate. Upstream is loopback only.
+        .no_proxy()
+        .build()
+        .expect("reqwest client")
+}
+
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/v1/aether/status", get(status))
+        .route("/v1/aether/requests", get(requests))
+        .route("/v1/aether/logs", get(logs))
+        .route("/v1/{*rest}", any(proxy))
+        .fallback(|| async { api_error(StatusCode::NOT_FOUND, "not_found", "unknown route") })
+        .layer(middleware::from_fn_with_state(state.clone(), guard))
+        .with_state(state)
+}
+
+pub fn api_error(status: StatusCode, kind: &str, msg: &str) -> Response {
+    (status, Json(json!({"error": {"type": kind, "message": msg}}))).into_response()
+}
+
+async fn guard(State(s): State<AppState>, req: Request, next: Next) -> Response {
+    let h = req.headers();
+    let host = h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    if !auth::host_allowed(host, s.port) {
+        return api_error(
+            StatusCode::FORBIDDEN,
+            "host_not_allowed",
+            "Host header must be a loopback address for this port",
+        );
+    }
+    if let Some(origin) = h.get(header::ORIGIN).and_then(|v| v.to_str().ok())
+        && !auth::origin_allowed(origin, s.port)
+    {
+        return api_error(
+            StatusCode::FORBIDDEN,
+            "origin_not_allowed",
+            "cross-origin requests are not allowed",
+        );
+    }
+    if req.uri().path() != "/health" {
+        match auth::extract_token(h) {
+            Some(t) if auth::token_matches(t, &s.token) => {}
+            _ => return api_error(StatusCode::UNAUTHORIZED, "unauthorized", "missing or invalid token"),
+        }
+    }
+    next.run(req).await
+}
+
+async fn health() -> impl IntoResponse {
+    Json(json!({"status": "ok"}))
+}
+
+async fn status(State(s): State<AppState>) -> impl IntoResponse {
+    Json(json!({"version": env!("CARGO_PKG_VERSION"), "upstream": s.upstream.status_json()}))
+}
+
+#[derive(Deserialize)]
+struct LimitQ {
+    limit: Option<u32>,
+}
+
+async fn requests(State(s): State<AppState>, Query(q): Query<LimitQ>) -> Response {
+    let rec = s.recorder.clone();
+    let limit = q.limit.unwrap_or(100);
+    match tokio::task::spawn_blocking(move || rec.recent(limit)).await {
+        Ok(Ok(rows)) => Json(json!({"data": rows})).into_response(),
+        Ok(Err(e)) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "recorder_error", &format!("{e:#}")),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "recorder_error", &e.to_string()),
+    }
+}
+
+async fn logs(State(s): State<AppState>, Query(q): Query<LimitQ>) -> impl IntoResponse {
+    let lines = s
+        .logs
+        .as_ref()
+        .map(|l| l.tail(q.limit.unwrap_or(200).min(5000) as usize))
+        .unwrap_or_default();
+    Json(json!({"lines": lines}))
+}
+
+const HOP_BY_HOP: &[&str] = &[
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+];
+
+fn copy_request_headers(src: &HeaderMap, dst: &mut HeaderMap) {
+    for (k, v) in src {
+        let n = k.as_str();
+        if HOP_BY_HOP.contains(&n)
+            || n == "host"
+            || n == "authorization"
+            || n == "x-api-key"
+            || n == "content-length"
+            || n == "origin"
+        {
+            continue;
+        }
+        dst.append(k.clone(), v.clone());
+    }
+}
+
+fn copy_response_headers(src: &HeaderMap, dst: &mut HeaderMap, drop_length: bool) {
+    for (k, v) in src {
+        let n = k.as_str();
+        if HOP_BY_HOP.contains(&n) || (drop_length && n == "content-length") {
+            continue;
+        }
+        dst.append(k.clone(), v.clone());
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+struct ReqMeta {
+    ts_ms: i64,
+    started: Instant,
+    method: String,
+    path: String,
+    model: Option<String>,
+    stream: bool,
+}
+
+fn make_record(
+    m: &ReqMeta,
+    status: u16,
+    o: &Observed,
+    ttft_ms: Option<i64>,
+    completed: bool,
+    warnings: Vec<&'static str>,
+) -> RequestRecord {
+    RequestRecord {
+        ts_ms: m.ts_ms,
+        client: "default".into(),
+        method: m.method.clone(),
+        path: m.path.clone(),
+        model: m.model.clone(),
+        stream: m.stream,
+        status,
+        prompt_tokens: o.prompt_tokens,
+        completion_tokens: o.completion_tokens,
+        cached_tokens: o.cached_tokens,
+        finish_reason: o.finish_reason.clone(),
+        tool_calls: o.tool_calls,
+        tool_calls_valid: o.tool_calls_valid(),
+        ttft_ms,
+        total_ms: m.started.elapsed().as_millis() as i64,
+        decode_tps: o.decode_tps,
+        completed,
+        warnings: warnings.into_iter().map(String::from).collect(),
+    }
+}
+
+async fn proxy(State(s): State<AppState>, req: Request) -> Response {
+    let path = req.uri().path().to_string();
+    if !PASSTHROUGH.contains(&path.as_str()) {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            &format!("{path} is not proxied by Aether"),
+        );
+    }
+    let (base, key) = match s.upstream.resolve() {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let method = req.method().clone();
+    let path_q = req
+        .uri()
+        .path_and_query()
+        .map(|p| p.as_str().to_string())
+        .unwrap_or(path.clone());
+    let headers = req.headers().clone();
+    let body = match axum::body::to_bytes(req.into_body(), MAX_REQUEST_BYTES).await {
+        Ok(b) => b,
+        Err(_) => {
+            return api_error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "payload_too_large",
+                "request body too large",
+            );
+        }
+    };
+    let (model, wants_stream) = if method == Method::POST {
+        match serde_json::from_slice::<Value>(&body) {
+            Ok(v) => (
+                v.get("model").and_then(Value::as_str).map(String::from),
+                v.get("stream").and_then(Value::as_bool).unwrap_or(false),
+            ),
+            Err(_) => (None, false),
+        }
+    } else {
+        (None, false)
+    };
+    let meta = ReqMeta {
+        ts_ms: now_ms(),
+        started: Instant::now(),
+        method: method.to_string(),
+        path: path.clone(),
+        model,
+        stream: wants_stream,
+    };
+
+    let mut up_headers = HeaderMap::new();
+    copy_request_headers(&headers, &mut up_headers);
+    if let Some(k) = &key
+        && let Ok(v) = HeaderValue::from_str(&format!("Bearer {k}"))
+    {
+        up_headers.insert(header::AUTHORIZATION, v);
+    }
+    let upstream = s
+        .http
+        .request(method, format!("{base}{path_q}"))
+        .headers(up_headers)
+        .body(body)
+        .send()
+        .await;
+    let resp = match upstream {
+        Ok(r) => r,
+        Err(e) => {
+            let o = Observed::default();
+            s.recorder.record(make_record(&meta, 502, &o, None, false, vec![]));
+            return api_error(StatusCode::BAD_GATEWAY, "upstream_unreachable", &e.to_string());
+        }
+    };
+    let status = resp.status();
+    let is_sse = resp
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|c| c.starts_with("text/event-stream"));
+
+    if is_sse {
+        let mut out = Response::builder().status(status);
+        copy_response_headers(resp.headers(), out.headers_mut().expect("builder"), true);
+        let stream = RecordingStream {
+            inner: Box::pin(resp.bytes_stream()),
+            sse: SseInspector::default(),
+            meta,
+            status: status.as_u16(),
+            ttft_ms: None,
+            completed: false,
+            recorder: s.recorder.clone(),
+            done: false,
+        };
+        return out
+            .body(Body::from_stream(stream))
+            .unwrap_or_else(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal", "response build failed"));
+    }
+
+    // Non-streaming: buffer (bounded), inspect, add warnings header, record.
+    let up_headers = resp.headers().clone();
+    let bytes = match read_bounded(resp, MAX_BUFFERED_RESPONSE_BYTES).await {
+        Ok(b) => b,
+        Err(e) => {
+            s.recorder
+                .record(make_record(&meta, 502, &Observed::default(), None, false, vec![]));
+            return api_error(StatusCode::BAD_GATEWAY, "upstream_body_error", &e);
+        }
+    };
+    let mut o = Observed::default();
+    if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
+        o.observe(&v);
+    }
+    let warnings = if status.is_success() {
+        o.warnings(false, true)
+    } else {
+        vec![]
+    };
+    let mut out = Response::builder().status(status);
+    let h = out.headers_mut().expect("builder");
+    copy_response_headers(&up_headers, h, true);
+    if !warnings.is_empty()
+        && let Ok(v) = HeaderValue::from_str(&warnings.join(","))
+    {
+        h.insert(HeaderName::from_static("x-aether-warnings"), v);
+    }
+    s.recorder
+        .record(make_record(&meta, status.as_u16(), &o, None, true, warnings));
+    out.body(Body::from(bytes))
+        .unwrap_or_else(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal", "response build failed"))
+}
+
+async fn read_bounded(resp: reqwest::Response, max: usize) -> Result<Bytes, String> {
+    use futures::StreamExt;
+    let mut s = resp.bytes_stream();
+    let mut buf = bytes::BytesMut::new();
+    while let Some(c) = s.next().await {
+        let c = c.map_err(|e| e.to_string())?;
+        if buf.len() + c.len() > max {
+            return Err(format!("upstream response exceeded {max} bytes"));
+        }
+        buf.extend_from_slice(&c);
+    }
+    Ok(buf.freeze())
+}
+
+type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, reqwest::Error>> + Send>>;
+
+/// Passes bytes through untouched while feeding an SSE inspector; records on end OR drop
+/// (client disconnect), so aborted streams are visible in the recorder.
+struct RecordingStream {
+    inner: ByteStream,
+    sse: SseInspector,
+    meta: ReqMeta,
+    status: u16,
+    ttft_ms: Option<i64>,
+    completed: bool,
+    recorder: Recorder,
+    done: bool,
+}
+
+impl RecordingStream {
+    fn finish(&mut self) {
+        if self.done {
+            return;
+        }
+        self.done = true;
+        let w = if (200..300).contains(&self.status) {
+            self.sse.obs.warnings(true, self.completed)
+        } else {
+            vec![]
+        };
+        let rec = make_record(&self.meta, self.status, &self.sse.obs, self.ttft_ms, self.completed, w);
+        self.recorder.record(rec);
+    }
+}
+
+impl Stream for RecordingStream {
+    type Item = Result<Bytes, reqwest::Error>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = &mut *self;
+        match this.inner.as_mut().poll_next(cx) {
+            Poll::Ready(Some(Ok(chunk))) => {
+                if this.ttft_ms.is_none() && !chunk.is_empty() {
+                    this.ttft_ms = Some(this.meta.started.elapsed().as_millis() as i64);
+                }
+                this.sse.feed(&chunk);
+                Poll::Ready(Some(Ok(chunk)))
+            }
+            Poll::Ready(Some(Err(e))) => {
+                this.finish();
+                Poll::Ready(Some(Err(e)))
+            }
+            Poll::Ready(None) => {
+                this.completed = true;
+                this.finish();
+                Poll::Ready(None)
+            }
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+impl Drop for RecordingStream {
+    fn drop(&mut self) {
+        self.finish();
+    }
+}

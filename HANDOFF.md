@@ -1,0 +1,291 @@
+# HANDOFF.md — Project Aether (corrected, 2026-12-02)
+
+> **For Claude Code:** read this file completely, then `CLAUDE.md`, `docs/FACTS.md`, and
+> `docs/research/gap-analysis.md` (the research behind every decision here). Then continue from
+> **§7 "Where to start"**. Do not re-derive the positioning, and don't port code from the original
+> Google AI handoff: §9 lists why it was replaced.
+
+---
+
+## 1. What Aether is (and is not)
+
+**Aether is an open-source (MIT) local-AI *control plane*.** It is a headless daemon (`aetherd`)
+for macOS and Linux, with a thin native SwiftUI client added later. It supervises **one
+unmodified `llama-server` in router mode**, and optionally an external oMLX or other
+OpenAI-compatible server. It adds the layer no existing tool ships:
+
+| # | Capability | Pain it fixes (evidence in `docs/research/gap-analysis.md`) |
+|---|------------|------------------------------------------------------------|
+| 1 | **Secure multi-client gateway**: per-client tokens, Host/Origin checks, priority classes | Unauthenticated local APIs; DNS rebinding (Ollama CVE-2024-28224); 175k exposed Ollama hosts; agents starving chat |
+| 2 | **Flight recorder**: one row per request with tokens, cache reuse, finish reason, tool-call validity, TTFT, tok/s, warnings | "200 OK but wrong": silent context truncation, prompt-cache misses, tool calls cut by `max_tokens` handed to agents as complete |
+| 3 | **Agent presets + conformance suite** for Claude Code (Anthropic Messages), Codex (Responses), OpenCode/Continue/Aider (Chat) | Template/tool-call parser breakage per model family; Responses tool-type gaps |
+| 4 | **Unified-memory arbiter** across llama.cpp + MLX | Router assumes host memory is unlimited and excludes mmproj; "will it fit" estimates are wrong on recent architectures |
+| 5 | **Knowledge index**: hybrid BM25 + vector, reranking, file watching, page citations, fails loudly; served over HTTP **and MCP** | Fragile RAG in Open WebUI/AnythingLLM; few local apps act as MCP *servers* |
+| 6 | **Compare lab**: your prompts across models and quants: speed, score, divergence | Model testing is ad hoc |
+
+**Aether does NOT:** reimplement model hot-swapping, LRU eviction, idle unload or downloads
+(llama-server router mode does all of these); fork llama.cpp; bundle Open WebUI (its license
+since v0.6.6 restricts branding); ship telemetry; or listen on anything but loopback unless LAN
+mode is explicitly enabled.
+
+**Upstream-first:** a fix that belongs in llama.cpp gets a PR draft in `docs/upstream/`, with
+only a narrow temporary adapter in Aether. Examples: router pinning and per-model TTL,
+host-memory and mmproj accounting, Responses tool-type tolerance, truncation flags in responses.
+llama.cpp and MLX are credited visibly.
+
+## 2. Architecture
+
+```
+ Clients: Claude Code · Codex · OpenCode · Continue · scripts · Aether.app (SwiftUI, Phase 3)
+                     │  http://127.0.0.1:47615   Bearer/x-api-key token
+┌────────────────────▼──────────────────────────────────────────────────────────────┐
+│ aetherd (Rust)                                                                     │
+│  gateway.rs   Host+Origin allow-list → token → /v1 passthrough (status+headers     │
+│               preserved, engine key swapped in) → x-aether-warnings                │
+│  inspect.rs   SSE/JSON inspector: Chat, Responses, Anthropic Messages              │
+│  recorder.rs  SQLite flight recorder (WAL, dedicated writer thread)                │
+│  supervisor.rs ONE router-mode llama-server: own process group, SIGTERM→SIGKILL,   │
+│               PID sweep, drained pipes, watch-channel state, crash backoff         │
+│  [Phase 2] presets/, conformance/, knowledge/ (+MCP)   [Phase 4] arbiter, compare  │
+└────────────────────┬──────────────────────────────────────────────────────────────┘
+                     │ 127.0.0.1:<random port> + engine API key (Unix socket once F-16 verified)
+┌────────────────────▼───────────────┐   ┌──────────────────────────────────────────┐
+│ llama-server (router mode, pinned  │   │ optional external: oMLX / Llama App /     │
+│ official release, unmodified)      │   │ manual server via `upstream_override`     │
+│ spawns one child per model         │   └──────────────────────────────────────────┘
+└────────────────────────────────────┘
+```
+
+Filesystem (`paths.rs`): macOS `~/Library/Application Support/Aether`, Linux
+`$XDG_DATA_HOME/aether`, override `$AETHER_HOME`. Contents: `config.toml`, `token` (0600),
+`models.ini` (router presets, optional), `aether.db`, and `run/{engine.pid,engine.key,state.json}`.
+
+## 3. Repository layout
+
+```
+aether/
+├── HANDOFF.md            ← this file
+├── CLAUDE.md             ← standing rules for coding agents
+├── README.md             ← user-facing quick start
+├── docs/
+│   ├── FACTS.md          ← verified ground truth; code may only rely on VERIFIED facts
+│   ├── research/gap-analysis.md   ← full research report with sources
+│   └── upstream/         ← PR drafts for llama.cpp
+├── scripts/probe.sh      ← Phase 0 fact probe (run on the target Mac)
+├── engines.lock          ← pinned llama.cpp build (fill in during Phase 0)
+├── presets/              ← per-agent presets (Phase 2)
+├── macos/                ← SwiftUI client (Phase 3; README only for now)
+├── .github/workflows/ci.yml
+└── crates/aetherd/
+    ├── src/{main,lib,config,paths,auth,gateway,inspect,recorder,supervisor,logring}.rs
+    ├── src/bin/fake_engine.rs   ← TEST FIXTURE ONLY (fake llama-server)
+    └── tests/{gateway,supervisor}.rs
+```
+
+## 4. Current status (end of scaffolding session)
+
+**Built and verified on Linux** (`cargo test` has 25 passing tests; `cargo clippy --all-targets -D warnings`
+and `cargo fmt --check` are clean):
+
+- Supervisor: router-mode args (no `-m`), random loopback port, API key file, process group,
+  SIGTERM→grace→SIGKILL to the whole group, PID file plus sweep of a stale engine after a daemon
+  crash (it never kills unrelated PIDs), byte-wise pipe draining that tolerates invalid UTF-8,
+  crash restart with exponential backoff, and `Starting/Ready/Failed/Stopped` state over `watch`.
+- Gateway: Host allow-list (DNS rebinding returns 403), Origin allow-list, constant-time token
+  check (`Authorization: Bearer` or `x-api-key`), passthrough of `/v1/{chat/completions,
+  completions, responses, messages, messages/count_tokens, embeddings, rerank, models}` with
+  upstream status and headers preserved. Responses are never forced to `text/event-stream`. The
+  client token is never forwarded; the engine key is swapped in. Other `/v1/*` paths return 404.
+  Engine not ready returns 503 with `Retry-After`; engine failed returns 502.
+- Flight recorder: SQLite rows for every request, including aborted streams (recorded on drop).
+  Warnings: `tool_call_cut_by_length`, `invalid_tool_call_json`, `incomplete_stream`.
+  Non-streaming responses also get an `x-aether-warnings` header. `GET /v1/aether/requests`,
+  `/v1/aether/status`, `/v1/aether/logs`.
+- CLI: `aetherd run | token | print-args | print-config`.
+- End-to-end smoke test of the real binary with the fixture engine: 401 without a token, 403 on a
+  forged Host, after `kill -9` of the daemon the stale engine is swept on restart, and SIGTERM
+  leaves no processes.
+
+**Not yet verified:** nothing has run against a real `llama-server` or on macOS. That is Phase 0.
+
+## 5. Ground rules (also in CLAUDE.md)
+
+1. **Facts before code.** Never invent APIs, flags or crate versions. Check `llama-server --help`,
+   docs.rs and crates.io. Code may rely only on facts marked VERIFIED or CHANGED in
+   `docs/FACTS.md`. If an observation contradicts this file, stop, update FACTS.md, then adapt.
+2. **Never hold a lock across `.await`.** Shared state uses `watch`, channels or short sync locks.
+3. **Every child process:** own process group, drained pipes, SIGTERM→SIGKILL, reaped, swept.
+4. **Gateway invariants (tested):** loopback-only bind, Host check, Origin check, token on every
+   route except `/health`, headers passed through, client token never forwarded upstream.
+5. **No `unsafe`** except the documented sqlite-vec registration (Phase 2) and the test fixture.
+6. **No telemetry.** No network calls except to loopback engines and, when the user asks,
+   Hugging Face downloads (via the router).
+7. Every PR passes `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and
+   `cargo test`. CI runs on macOS and Linux.
+8. One focused PR per sub-step. Each gate's tests are written **before** its feature.
+9. Mark anything you could not verify as UNVERIFIED in FACTS.md and in your summary.
+
+## 6. Roadmap with exit gates
+
+### Phase 0 — Fact spike (on the target Mac, about 1 day of agent time)
+- Install a pinned official llama.cpp macOS-arm64 release (not Homebrew, for anything
+  distributed). Record the build number and SHA256 in `engines.lock`.
+- Run `scripts/probe.sh <llama-server> ggml-org/Qwen3-0.6B-GGUF:Q8_0` (or any small model) and
+  resolve every UNVERIFIED item in FACTS.md (F-01…F-18). Add an oversized-prompt probe for F-12.
+- Adjust code to the facts:
+  - if `/health` is not 200 on an idle router (F-09), change readiness in `supervisor.rs`;
+  - if `--api-key-file` is absent (F-03), default `api_key_mode` to `arg`;
+  - if CORS is confirmed (F-07), default `cors_origins` to `"http://127.0.0.1"`-style loopback.
+- **Gate 0:** every F-item is VERIFIED, CHANGED or N/A with evidence, and `aetherd run` against
+  the real llama-server serves a chat completion through the gateway.
+
+### Phase 1 — Finish the daemon core
+Remaining items (the scaffold covers the rest):
+1. **Per-client tokens**: a `clients` table (name, token hash, priority class
+   `interactive|agent|batch`, optional rate and concurrency limits). The admin token creates and
+   revokes clients through `POST/DELETE /v1/aether/clients`. Record the client name in the
+   flight recorder. Store only a SHA-256 of each token.
+2. **Priority**: a semaphore per class, so an interactive request is never queued behind more
+   than N agent requests. Size it from the engine's slot count (`/slots`, F-10).
+3. **Router control API** (admin only): `GET /v1/aether/models` (router `/models` plus
+   memory), `POST /v1/aether/models/{id}/load|unload`, and an SSE relay of `/models/sse`.
+4. **Preset INI generation** from `config.toml` `[[models]]` entries into `models.ini`
+   (`--models-preset`). Use `-fa on` whenever `cache-type-k/v` is quantized (F-02). Raw flags
+   per model are allowed and appended verbatim.
+5. **Recorder truncation and cache signals** once F-11…F-13 are verified: `near_context_limit`
+   (prompt_tokens ≥ 0.95·n_ctx), `context_overflow` (error shape from F-12), and
+   `prompt_cache_miss` (cache reuse 0 on a prefix seen within N minutes for the same client and
+   model). Unit-test each with captured real payloads from `docs/facts/raw-*/`.
+6. **Logs**: rotating file in `logs/engine.log` alongside the ring buffer.
+7. **Packaging for the service**: `aetherd install-agent` writes a LaunchAgent (macOS,
+   `KeepAlive{SuccessfulExit=false}`, `ProcessType=Adaptive`, logs in `~/Library/Logs/Aether`)
+   or a systemd user unit (Linux). The app bundle (Phase 5) switches to `SMAppService`.
+- **Gate 1 (automated):** existing tests stay green, plus: a client token can't call admin
+  routes; a revoked token gets 401; with N agent requests saturating the engine, an interactive
+  request starts within one slot turnover; a 24-hour soak (`scripts/soak.sh`, to be written)
+  keeps the FD count constant and RSS bounded; real-engine integration tests run in CI only
+  when `AETHER_E2E_LLAMA_SERVER` is set.
+
+### Phase 2 — Agents and knowledge (MVP complete after this)
+- `presets/{claude-code,codex,opencode,continue,aider}.toml`: context size, `--cache-ram`,
+  reasoning format, sampling, and the client-side env and config snippet to paste (e.g.
+  `ANTHROPIC_BASE_URL=http://127.0.0.1:47615`, `ANTHROPIC_AUTH_TOKEN=<client token>`).
+- `crates/aetherd/tests/conformance/`: scripted tool-call, multi-turn, long-prefix-reuse and
+  length-cut cases for each wire format (Messages, Responses including non-`function` tool types
+  (F-17), Chat). Runs against a live engine. Where llama-server fails, add a minimal adapter in
+  a new `adapters.rs` and an upstream PR draft.
+- **Knowledge index** (new crate `crates/aether-knowledge`):
+  - deps: `rusqlite 0.43 bundled`, `sqlite-vec 0.1.9` (brute-force KNN; no alpha builds),
+    `zerocopy 0.8` (`IntoBytes`) or `bytemuck`, `notify`, `pdfium-render 0.9.x` (bundle and
+    sign libpdfium) with `pdf-extract 0.12.x` as a fallback.
+  - Register sqlite-vec with `sqlite3_auto_extension` **once, before any `Connection::open`**,
+    with an explicitly typed fn pointer (C-05).
+  - Schema: `workspaces`; `documents(id, workspace_id, source_path, sha256, mtime,
+    UNIQUE(workspace_id, source_path))`; `chunks(id, document_id REFERENCES documents ON
+    DELETE CASCADE, ord, text, page, heading_path, n_tokens)`; external-content FTS5
+    `chunks_fts`; `indexes(id, embedding_model, dim, prefix_scheme, status)`; one `vec0` table
+    per index (rowid = chunk id), with vec0 rows deleted explicitly in the same transaction.
+  - Ingest: `notify` watcher, sha256 change detection, text with page numbers, token-based
+    structural chunks via the engine's `/tokenize` with 10–15% overlap.
+  - Embeddings: Qwen3-Embedding-0.6B by default (1024-d, last-token pooling, instruction on
+    queries; M-02). For nomic-embed-text-v1.5, **always** add `search_query: ` /
+    `search_document: ` (M-01). A model change means a new index, a background re-embed, then
+    an atomic swap.
+  - Retrieval: bm25 top-50 plus KNN top-50, fused with RRF, then Qwen3-Reranker-0.6B (official
+    GGUF, M-03) down to the top 5–8, with page-level citations. If the reranker is unavailable,
+    return `degraded: true`; never silently fall back.
+  - Serve as `POST /v1/aether/search` and as an **MCP server** (stdio plus streamable HTTP)
+    with `search_notes`, `get_passage`, `list_workspaces`.
+- **Gate 2:** conformance is green on 3 model families; `tests/rag_eval` (a known-answer set you
+  build from public-domain docs) meets the recall@5 threshold written in FACTS.md; swapping the
+  embedding model causes no downtime.
+
+### Phase 3 — SwiftUI client (`macos/`, macOS 15+, Swift 6 strict concurrency)
+- Use `@MainActor @Observable` view models and keep networking in nonisolated async functions.
+  Write a **spec-compliant SSE parser** (blank-line event boundaries, `event:`/`id:`, multi-line
+  `data:`, `\r\n`, `[DONE]`, error events), not `bytes.lines`. Batch token appends every ~30–60 ms.
+- Read host and port from `run/state.json` and the token from the Keychain (Phase 3 adds a
+  Keychain mirror to `auth.rs`). **Never hard-code a URL** (the original had `http://127.0.0`).
+- Views: menu bar (engine state, loaded models, memory, unload), chat, models, flight recorder,
+  knowledge, settings with a raw-flags editor.
+- **Gate 3:** idle and active footprint measured with `footprint`/Instruments and published in
+  the README (no "~30 MB" claims without numbers); the UI stays responsive while aetherd restarts.
+
+### Phase 4 — Compare lab, MLX, LAN
+- Compare lab: one prompt set across models and quants, recording speed, task score and
+  token-level divergence, with CSV export.
+- oMLX as an external backend (127.0.0.1 with `--api-key`). The memory arbiter combines router
+  memory measurements, `iogpu.wired_limit_mb`, memory pressure and `phys_footprint` (F-15, F-18)
+  and evicts before the system swaps.
+- LAN mode: off by default; per-device tokens, TLS, quotas.
+- **Gate 4:** a scripted two-engine load never triggers swap; the LAN pen-test checklist passes.
+
+### Phase 5 — Distribution
+- Developer ID signing with the hardened runtime and notarization for the app, `aetherd`, the
+  bundled `llama-server` and libpdfium; staple. `SMAppService.agent` for login. Linux: systemd
+  user unit. ACKNOWLEDGEMENTS with the llama.cpp and MLX MIT notices and a per-model license
+  display.
+- **Gate 5:** `spctl --assess` passes on a clean Mac; uninstalling leaves no agent running.
+
+**Backlog (no evidence of demand yet; don't build until users ask):** scheduled automations,
+thermal and battery throttling, automatic pairing of speculative-decoding draft models, tracking
+model re-uploads on Hugging Face.
+
+## 7. Where to start (next session)
+
+1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
+   you change anything.
+2. If you are on the user's Mac: do **Phase 0** (run `scripts/probe.sh`, fill in FACTS.md and
+   `engines.lock`). If you are not on the target machine, do Phase 1 items 1, 2, 6 and 7, which
+   don't depend on unverified facts, and leave items 3–5 for after Phase 0.
+3. Work one sub-step per PR, writing its gate test first.
+
+## 8. Using it today (with the fixture or a real engine)
+
+```bash
+cargo build --release
+./target/release/aetherd print-args        # exact llama-server command line
+./target/release/aetherd token             # gateway URL + token file path
+./target/release/aetherd run               # supervise llama-server from PATH
+# or front an existing server instead of supervising one:
+#   config.toml:  upstream_override = "http://127.0.0.1:9931"
+TOKEN=$(cat "$HOME/Library/Application Support/Aether/token")
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/models
+curl -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:47615/v1/aether/requests?limit=5"
+```
+
+## 9. Why the original Google AI handoff was replaced (errata summary)
+
+Full table with sources: `docs/research/gap-analysis.md` §"Twenty-four defects".
+
+- **Premise:** its custom hot-swap daemon duplicates llama-server router mode (LRU,
+  memory-aware eviction, idle sleep, downloads, OpenAI Chat/Responses plus Anthropic Messages).
+- **Won't compile or start:** axum 0.7 `/:id` routes (0.8 needs `{id}` and panics on `:`);
+  zerocopy `AsBytes` (renamed `IntoBytes`). Other pins were stale: reqwest 0.12, rusqlite 0.32,
+  sqlite-vec 0.1.6, pdf-extract 0.7.
+- **Process bugs:** a mutex held across a 30 s health poll; SIGKILL-only shutdown with zombies;
+  no process group (orphans holding GBs); stdout piped but never read (hangs at about 64 KiB);
+  hard-coded ports 8080/8081 (llama-server's own default is reportedly 9931 now).
+- **Proxy bugs:** every response forced to `text/event-stream`; no `/v1/models`.
+- **Security:** no auth, wildcard CORS, no Host check (the DNS-rebinding class of Ollama
+  CVE-2024-28224).
+- **Flags:** a quantized V cache needs `-fa on`; `--draft*`, `--mlock`/`--no-mmap` replaced.
+- **RAG:** `source_path UNIQUE` across workspaces; no embedding-model versioning; missing nomic
+  prefixes; word chunks; vector-only search; no reranking.
+- **Swift:** truncated `http://127.0.0` URLs; `bytes.lines` used as an SSE parser.
+- **Distribution:** unsigned apps no longer open on Sequoia; a hand-written plist instead of
+  `SMAppService`; Homebrew binaries aren't relocatable; Open WebUI isn't MIT since v0.6.6.
+- **Unmeasured claims:** "~30 MB" UI and "0 MB when closed" (a `MenuBarExtra` app keeps running).
+
+## 10. Master prompt (paste into Claude Code at the repo root)
+
+```text
+You are continuing Project Aether. Read HANDOFF.md fully, then CLAUDE.md, docs/FACTS.md and
+docs/research/gap-analysis.md. Follow HANDOFF.md §7 "Where to start". Rules: never invent APIs,
+flags or crate versions (verify on crates.io/docs.rs/`llama-server --help`); code may only rely on
+VERIFIED facts in docs/FACTS.md; write each gate's tests first; keep `cargo fmt --check`,
+`cargo clippy --all-targets -- -D warnings` and `cargo test` green; never hold a lock across
+.await; never reimplement what llama-server router mode already does; one focused commit per
+sub-step. At the end of each session, update HANDOFF.md §4 "Current status" and list anything
+left UNVERIFIED.
+```

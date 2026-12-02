@@ -1,0 +1,168 @@
+//! Daemon configuration (`config.toml` under the Aether root). Every field has a safe default.
+//!
+//! IMPORTANT: llama-server flags change frequently. Only flags recorded as VERIFIED in
+//! docs/FACTS.md are emitted by default; anything else goes through `engine.extra_args`.
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+/// Ports we refuse to default to because popular local-AI tools already use them:
+/// llama-server (8080 legacy, 9931 new), LM Studio 1234, Ollama 11434, Jan 1337,
+/// oMLX/mlx 8000, KoboldCpp 5001.
+pub const AVOID_PORTS: &[u16] = &[8080, 9931, 1234, 11434, 1337, 8000, 5001];
+pub const DEFAULT_GATEWAY_PORT: u16 = 47615;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Config {
+    /// Loopback port for the Aether gateway (the only port clients should use).
+    pub gateway_port: u16,
+    /// Use an already-running OpenAI-compatible server (e.g. Llama App, oMLX, a manual
+    /// llama-server) instead of supervising one. Example: "http://127.0.0.1:9931".
+    pub upstream_override: Option<String>,
+    /// API key for `upstream_override`, if it needs one.
+    pub upstream_override_key: Option<String>,
+    pub engine: EngineConfig,
+    pub recorder: RecorderConfig,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            gateway_port: DEFAULT_GATEWAY_PORT,
+            upstream_override: None,
+            upstream_override_key: None,
+            engine: EngineConfig::default(),
+            recorder: RecorderConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApiKeyMode {
+    /// `--api-key-file <path>` (preferred: key never appears in `ps`). VERIFY in FACTS.md.
+    File,
+    /// `--api-key <key>` (visible to local users via `ps`).
+    Arg,
+    /// No key on the engine. Only acceptable on a single-user machine; the engine still binds
+    /// to 127.0.0.1 and is reached only through the authenticated gateway.
+    None,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct EngineConfig {
+    /// Path to llama-server. Use a pinned official release (see engines.lock), not Homebrew,
+    /// for anything you distribute.
+    pub binary: PathBuf,
+    /// `--models-preset <ini>` (router presets). Defaults to <root>/models.ini if it exists.
+    pub models_preset: Option<PathBuf>,
+    /// `--models-dir <dir>`
+    pub models_dir: Option<PathBuf>,
+    /// `--models-max <n>` (router LRU cap; upstream default 4)
+    pub models_max: Option<u32>,
+    /// `--sleep-idle-seconds <n>`
+    pub sleep_idle_seconds: Option<u64>,
+    /// `--metrics` (Prometheus endpoint on the engine)
+    pub metrics: bool,
+    pub api_key_mode: ApiKeyMode,
+    /// `--cors-origins <value>`. Left unset until VERIFIED in FACTS.md; the engine is only
+    /// reachable on loopback with an API key anyway.
+    pub cors_origins: Option<String>,
+    /// Appended verbatim, after every generated flag. Nothing in llama.cpp is hidden.
+    pub extra_args: Vec<String>,
+    /// Max seconds to wait for `/health` to return 200 after spawn.
+    pub startup_timeout_secs: u64,
+    /// SIGTERM grace period before SIGKILL.
+    pub stop_grace_secs: u64,
+    /// Max restart backoff after crashes.
+    pub max_backoff_secs: u64,
+}
+
+impl Default for EngineConfig {
+    fn default() -> Self {
+        EngineConfig {
+            binary: PathBuf::from("llama-server"),
+            models_preset: None,
+            models_dir: None,
+            models_max: None,
+            sleep_idle_seconds: Some(900),
+            metrics: true,
+            api_key_mode: ApiKeyMode::File,
+            cors_origins: None,
+            extra_args: Vec::new(),
+            startup_timeout_secs: 120,
+            stop_grace_secs: 10,
+            max_backoff_secs: 60,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RecorderConfig {
+    pub enabled: bool,
+    /// Max rows kept; oldest are pruned.
+    pub max_rows: u64,
+}
+
+impl Default for RecorderConfig {
+    fn default() -> Self {
+        RecorderConfig {
+            enabled: true,
+            max_rows: 100_000,
+        }
+    }
+}
+
+impl Config {
+    pub fn load(path: &Path) -> Result<Self> {
+        if !path.exists() {
+            return Ok(Config::default());
+        }
+        let text = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+        let cfg: Config = toml::from_str(&text).with_context(|| format!("parse {}", path.display()))?;
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        if self.gateway_port == 0 {
+            anyhow::bail!("gateway_port must be non-zero");
+        }
+        if let Some(u) = &self.upstream_override
+            && !(u.starts_with("http://127.0.0.1")
+                || u.starts_with("http://localhost")
+                || u.starts_with("http://[::1]"))
+        {
+            anyhow::bail!("upstream_override must be a loopback http URL, got {u}");
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_port_avoids_known_tools() {
+        assert!(!AVOID_PORTS.contains(&DEFAULT_GATEWAY_PORT));
+    }
+
+    #[test]
+    fn unknown_keys_rejected() {
+        assert!(toml::from_str::<Config>("gateway_prot = 1").is_err());
+    }
+
+    #[test]
+    fn non_loopback_upstream_rejected() {
+        let c = Config {
+            upstream_override: Some("http://10.0.0.5:8080".into()),
+            ..Default::default()
+        };
+        assert!(c.validate().is_err());
+    }
+}

@@ -1,0 +1,11 @@
+# Pinned inference engines. Fill in during Phase 0 (HANDOFF.md §6) from an OFFICIAL release
+# (https://github.com/ggml-org/llama.cpp/releases), never a Homebrew bottle, for distribution.
+# Record the build tag, the asset name and its SHA-256. Bump deliberately: flags get removed upstream.
+
+[llama-server]
+build = "UNSET"          # e.g. "b12905"
+asset_macos_arm64 = "UNSET"
+sha256_macos_arm64 = "UNSET"
+asset_linux_x64 = "UNSET"
+sha256_linux_x64 = "UNSET"
+verified_on = "UNSET"    # date + machine, see docs/FACTS.md

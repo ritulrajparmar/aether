@@ -1,0 +1,133 @@
+use aetherd::config::Config;
+use aetherd::gateway::{self, AppInner, Upstream};
+use aetherd::paths::{Paths, write_private};
+use aetherd::recorder::Recorder;
+use aetherd::{auth, supervisor};
+use anyhow::{Context, Result};
+use clap::{Parser, Subcommand};
+use std::sync::Arc;
+
+#[derive(Parser)]
+#[command(name = "aetherd", version, about = "Aether local-AI control plane daemon")]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Run the daemon (default).
+    Run,
+    /// Print the gateway URL and the path of the admin token file.
+    Token,
+    /// Print the exact llama-server command line aetherd would run.
+    PrintArgs,
+    /// Print the effective configuration as TOML.
+    PrintConfig,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    use std::io::IsTerminal;
+    tracing_subscriber::fmt()
+        .with_ansi(std::io::stdout().is_terminal())
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("AETHER_LOG").unwrap_or_else(|_| "info".into()))
+        .init();
+    let cli = Cli::parse();
+    let paths = Paths::discover()?;
+    paths.ensure()?;
+    let cfg = Config::load(&paths.config)?;
+
+    match cli.cmd.unwrap_or(Cmd::Run) {
+        Cmd::Run => run(cfg, paths).await,
+        Cmd::Token => {
+            auth::load_or_create_token(&paths.token)?;
+            println!("gateway: http://127.0.0.1:{}", cfg.gateway_port);
+            println!("token file: {}", paths.token.display());
+            Ok(())
+        }
+        Cmd::PrintArgs => {
+            let args = supervisor::build_args(&cfg.engine, 0, &paths.engine_key, "<engine-key>", &paths.default_preset);
+            println!("{} {}", cfg.engine.binary.display(), args.join(" "));
+            println!("(port 0 is replaced by a free loopback port at launch)");
+            Ok(())
+        }
+        Cmd::PrintConfig => {
+            print!("{}", toml::to_string_pretty(&cfg)?);
+            Ok(())
+        }
+    }
+}
+
+async fn run(cfg: Config, paths: Paths) -> Result<()> {
+    let token = auth::load_or_create_token(&paths.token)?;
+    let recorder = if cfg.recorder.enabled {
+        Recorder::start(paths.db.clone(), cfg.recorder.max_rows)?
+    } else {
+        Recorder::disabled(paths.db.clone())
+    };
+
+    // Bind the gateway BEFORE starting the engine so a port clash fails fast.
+    let addr = format!("127.0.0.1:{}", cfg.gateway_port);
+    let listener = tokio::net::TcpListener::bind(&addr)
+        .await
+        .with_context(|| format!("bind {addr}"))?;
+
+    let (upstream, sup) = match &cfg.upstream_override {
+        Some(base) => (
+            Upstream::Fixed {
+                base_url: base.trim_end_matches('/').to_string(),
+                key: cfg.upstream_override_key.clone(),
+            },
+            None,
+        ),
+        None => {
+            let h = supervisor::spawn(cfg.engine.clone(), paths.clone())?;
+            (
+                Upstream::Supervised {
+                    state: h.state.clone(),
+                    key: h.api_key.clone(),
+                },
+                Some(h),
+            )
+        }
+    };
+
+    let state = Arc::new(AppInner {
+        port: cfg.gateway_port,
+        token,
+        upstream,
+        http: gateway::http_client(),
+        recorder,
+        logs: sup.as_ref().map(|h| h.logs.clone()),
+    });
+    let state_json = serde_json::json!({
+        "gateway": format!("http://127.0.0.1:{}", cfg.gateway_port),
+        "pid": std::process::id(),
+        "token_file": paths.token,
+        "version": env!("CARGO_PKG_VERSION"),
+    });
+    write_private(&paths.state, serde_json::to_vec_pretty(&state_json)?.as_slice())?;
+    tracing::info!("aether gateway listening on http://{addr}");
+
+    axum::serve(listener, gateway::router(state))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    tracing::info!("shutting down");
+    if let Some(h) = sup {
+        h.shutdown().await;
+    }
+    let _ = std::fs::remove_file(&paths.state);
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut term = signal(SignalKind::terminate()).expect("SIGTERM handler");
+    let mut int = signal(SignalKind::interrupt()).expect("SIGINT handler");
+    tokio::select! {
+        _ = term.recv() => {},
+        _ = int.recv() => {},
+    }
+}
