@@ -32,7 +32,6 @@ tempfile = "3"
 
 [[bin]]
 name = "aetherd"
-default-run = "aetherd"
 path = "src/main.rs"
 
 # Test fixture only: a fake llama-server used by tests/supervisor.rs. Not shipped.
