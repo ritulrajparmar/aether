@@ -1,11 +1,14 @@
-# Pinned inference engines. Fill in during Phase 0 (HANDOFF.md §6) from an OFFICIAL release
+# Pinned inference engines. Pinned during Phase 0 (HANDOFF.md §6) from an OFFICIAL release
 # (https://github.com/ggml-org/llama.cpp/releases), never a Homebrew bottle, for distribution.
 # Record the build tag, the asset name and its SHA-256. Bump deliberately: flags get removed upstream.
+# Since late 2026 upstream publishes stable versions (v1.x) whose only asset, nightly-tag.txt,
+# names the bNNNNN build that carries the binaries; per-build tags are marked prerelease.
 
 [llama-server]
-build = "UNSET"          # e.g. "b12905"
-asset_macos_arm64 = "UNSET"
-sha256_macos_arm64 = "UNSET"
-asset_linux_x64 = "UNSET"
-sha256_linux_x64 = "UNSET"
-verified_on = "UNSET"    # date + machine, see docs/FACTS.md
+build = "b12774"         # = release v1.1.0 (nightly-tag.txt), published 2026-11-26
+version = "1.1.0-dev (build 12774, commit 171527522)"   # `llama-server --version`
+asset_macos_arm64 = "llama-b12774-bin-macos-arm64.tar.gz"
+sha256_macos_arm64 = "70311c4751ed3221e63f47769327dd088d7400f76dcfb81c66ec843db165814d"
+asset_linux_x64 = "llama-b12774-bin-ubuntu-x64.tar.gz"
+sha256_linux_x64 = "ab5837cca2317cfb7ecb5f85b550934e7355cd9df74cdde6e106581457034dbb"   # GitHub digest; not run yet
+verified_on = "2026-12-02, macOS arm64 (Darwin 27.2), 16 GB; see docs/FACTS.md"

@@ -1,5 +1,6 @@
 [package]
 name = "aetherd"
+default-run = "aetherd"
 description = "Aether: open local-AI control plane (supervisor + secure gateway + flight recorder over llama-server router mode)"
 version.workspace = true
 edition.workspace = true

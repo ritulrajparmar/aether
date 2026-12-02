@@ -47,7 +47,8 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Cmd::PrintArgs => {
-            let args = supervisor::build_args(&cfg.engine, 0, &paths.engine_key, "<engine-key>", &paths.default_preset);
+            let engine = cfg.resolved_engine();
+            let args = supervisor::build_args(&engine, 0, &paths.engine_key, "<engine-key>", &paths.default_preset);
             println!("{} {}", cfg.engine.binary.display(), args.join(" "));
             println!("(port 0 is replaced by a free loopback port at launch)");
             Ok(())
@@ -82,7 +83,7 @@ async fn run(cfg: Config, paths: Paths) -> Result<()> {
             None,
         ),
         None => {
-            let h = supervisor::spawn(cfg.engine.clone(), paths.clone())?;
+            let h = supervisor::spawn(cfg.resolved_engine(), paths.clone())?;
             (
                 Upstream::Supervised {
                     state: h.state.clone(),

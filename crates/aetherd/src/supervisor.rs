@@ -326,7 +326,15 @@ mod tests {
         );
         assert!(s.contains("--sleep-idle-seconds 900"));
         assert!(s.contains("--metrics"));
-        assert!(!s.contains("--cors-origins"), "unverified flag must be opt-in");
+        // build_args emits only what it is given; the loopback default comes from
+        // Config::resolved_engine (tested in config.rs).
+        assert!(!s.contains("--cors-origins"));
+        let cfg = EngineConfig {
+            cors_origins: Some("http://127.0.0.1:1".into()),
+            ..Default::default()
+        };
+        let a = build_args(&cfg, 1, Path::new("/k"), "k", Path::new("/x"));
+        assert!(a.join(" ").contains("--cors-origins http://127.0.0.1:1"));
     }
 
     #[test]

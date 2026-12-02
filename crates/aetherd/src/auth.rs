@@ -64,14 +64,19 @@ pub fn host_allowed(host: &str, port: u16) -> bool {
 
 /// Browsers attach Origin to cross-origin requests. Only our own loopback origins are allowed;
 /// non-browser clients (curl, SDKs, agents) usually send no Origin, which is fine.
-pub fn origin_allowed(origin: &str, port: u16) -> bool {
-    let o = origin.trim().to_ascii_lowercase();
+/// The only browser origins allowed to talk to the gateway (and, via `--cors-origins`, to the
+/// engine and its router children).
+pub fn loopback_origins(port: u16) -> [String; 3] {
     [
         format!("http://127.0.0.1:{port}"),
         format!("http://localhost:{port}"),
         format!("http://[::1]:{port}"),
     ]
-    .contains(&o)
+}
+
+pub fn origin_allowed(origin: &str, port: u16) -> bool {
+    let o = origin.trim().to_ascii_lowercase();
+    loopback_origins(port).contains(&o)
 }
 
 #[cfg(test)]
