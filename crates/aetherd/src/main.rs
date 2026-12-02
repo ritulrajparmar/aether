@@ -3,6 +3,7 @@ use aetherd::config::Config;
 use aetherd::gateway::{self, AppInner, Upstream};
 use aetherd::paths::{Paths, write_private};
 use aetherd::recorder::Recorder;
+use aetherd::scheduler::Scheduler;
 use aetherd::{auth, supervisor};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -96,10 +97,12 @@ async fn run(cfg: Config, paths: Paths) -> Result<()> {
         }
     };
 
+    let scheduler = Scheduler::new(cfg.scheduler.runtime());
     let state = Arc::new(AppInner {
         port: cfg.gateway_port,
         token,
         clients,
+        scheduler: scheduler.clone(),
         upstream,
         http: gateway::http_client(),
         recorder,
@@ -115,7 +118,11 @@ async fn run(cfg: Config, paths: Paths) -> Result<()> {
     tracing::info!("aether gateway listening on http://{addr}");
 
     axum::serve(listener, gateway::router(state))
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            // Refuse queued and new work so shutdown waits only for running requests.
+            scheduler.close();
+        })
         .await?;
 
     tracing::info!("shutting down");

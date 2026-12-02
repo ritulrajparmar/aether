@@ -4,6 +4,7 @@
 use aetherd::clients::ClientStore;
 use aetherd::gateway::{self, AppInner, Upstream};
 use aetherd::recorder::Recorder;
+use aetherd::scheduler::{Scheduler, SchedulerConfig};
 use aetherd::supervisor::EngineState;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
@@ -70,6 +71,7 @@ fn state(upstream: Upstream, recorder: Recorder) -> Arc<AppInner> {
         port: PORT,
         token: TOKEN.into(),
         clients,
+        scheduler: Scheduler::new(SchedulerConfig::default()),
         upstream,
         http: gateway::http_client(),
         recorder,

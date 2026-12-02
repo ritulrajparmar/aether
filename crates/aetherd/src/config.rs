@@ -25,6 +25,7 @@ pub struct Config {
     pub upstream_override_key: Option<String>,
     pub engine: EngineConfig,
     pub recorder: RecorderConfig,
+    pub scheduler: SchedulerSection,
 }
 
 impl Default for Config {
@@ -35,6 +36,7 @@ impl Default for Config {
             upstream_override_key: None,
             engine: EngineConfig::default(),
             recorder: RecorderConfig::default(),
+            scheduler: SchedulerSection::default(),
         }
     }
 }
@@ -114,6 +116,44 @@ impl Default for RecorderConfig {
         RecorderConfig {
             enabled: true,
             max_rows: 100_000,
+        }
+    }
+}
+
+/// Priority admission (HANDOFF.md Phase 1 item 2). See `scheduler.rs`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SchedulerSection {
+    /// Slots per model until the engine reports the real count (b12774 default: 4, F-10).
+    pub default_slots: u32,
+    /// Slots per model kept free of agent/batch requests.
+    pub reserve_interactive: u32,
+    /// Max seconds a request waits for a slot before 503.
+    pub queue_timeout_secs: u64,
+    /// Read each loaded model's slot count from `/slots?model=` (only once `/models` says it is
+    /// loaded: the query autoloads otherwise, F-25).
+    pub discover_slots: bool,
+}
+
+impl Default for SchedulerSection {
+    fn default() -> Self {
+        let d = crate::scheduler::SchedulerConfig::default();
+        SchedulerSection {
+            default_slots: d.default_slots,
+            reserve_interactive: d.reserve_interactive,
+            queue_timeout_secs: d.queue_timeout.as_secs(),
+            discover_slots: d.discover_slots,
+        }
+    }
+}
+
+impl SchedulerSection {
+    pub fn runtime(&self) -> crate::scheduler::SchedulerConfig {
+        crate::scheduler::SchedulerConfig {
+            default_slots: self.default_slots.max(1),
+            reserve_interactive: self.reserve_interactive,
+            queue_timeout: std::time::Duration::from_secs(self.queue_timeout_secs.max(1)),
+            discover_slots: self.discover_slots,
         }
     }
 }
