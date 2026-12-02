@@ -105,6 +105,19 @@ Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `ra
   key. CORS now blocks browsers. Upstream draft: `docs/upstream/router-child-auth.md`. Document it
   in the README threat model.
 
+**Phase 1 item 1 (per-client tokens): done** on branch `phase1-client-tokens`.
+- `clients.rs`: `clients.db` (0600, separate from the prunable recorder DB) stores name,
+  SHA-256 of the token, priority class (`interactive|agent|batch`) and creation time. Tokens are
+  `aether-c-<64 hex>`, shown once. Valid clients are cached in memory (std `RwLock`, never held
+  across `.await`).
+- Admin API (admin token only): `GET`/`POST /v1/aether/clients`, `DELETE /v1/aether/clients/{name}`.
+  Every `/v1/aether/*` route except `status` is admin-only (403 for client tokens).
+- The flight recorder's `client` column now holds the client name, or `admin`.
+- Gate tests in `tests/clients.rs` (a client can't call admin routes, a revoked token gets 401
+  even after a restart, only the hash is on disk, the name is recorded, input is validated,
+  client tokens are never forwarded). Mutation-checked. Real-engine smoke test passed.
+- Not done here: rate/concurrency limits per client (they arrive with item 2's priority classes).
+
 **Facts that change Phase 1 plans (§6):**
 - Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
   model by default.
@@ -272,7 +285,7 @@ model re-uploads on Hugging Face.
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
    you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
 2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
-   Suggested order: 1 (per-client tokens), 2 (priority), 6 (logs), 7 (install-agent), then 4, 3
+   Item 1 is done (§4). Suggested order: 2 (priority), 6 (logs), 7 (install-agent), then 4, 3
    and 5. Add the F-22 threat-model note to README early.
 3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
    `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
@@ -289,6 +302,10 @@ cargo build --release
 TOKEN=$(cat "$HOME/Library/Application Support/Aether/token")
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/models
 curl -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:47615/v1/aether/requests?limit=5"
+# per-client tokens (admin token only); the response shows the client token once
+curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"claude-code","priority":"agent"}' http://127.0.0.1:47615/v1/aether/clients
+curl -X DELETE -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/clients/claude-code
 ```
 
 ## 9. Why the original Google AI handoff was replaced (errata summary)

@@ -57,6 +57,7 @@ session; their results are quoted in the row.
 | C-03 | rusqlite 0.43 `bundled` | VERIFIED | Cargo.lock |
 | C-04 | zerocopy 0.8: `AsBytes` renamed `IntoBytes` (Phase 2) | VERIFIED (source) | crates.io / zerocopy #251 |
 | C-05 | sqlite-vec 0.1.9 is brute-force KNN only, pre-v1; register via `sqlite3_auto_extension` **before** any `Connection::open` | VERIFIED (source) | asg017/sqlite-vec README |
+| C-06 | sha2 0.11.3: `Sha256::digest(bytes)` (trait `Digest`), output copied into `[u8; 32]` | VERIFIED | crates.io 2026-12-02; builds; FIPS 180-2 vector test `clients::tests::hash_is_sha256` |
 
 ## Models (Phase 2)
 

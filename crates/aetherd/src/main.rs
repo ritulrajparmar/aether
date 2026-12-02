@@ -1,3 +1,4 @@
+use aetherd::clients::ClientStore;
 use aetherd::config::Config;
 use aetherd::gateway::{self, AppInner, Upstream};
 use aetherd::paths::{Paths, write_private};
@@ -62,6 +63,7 @@ async fn main() -> Result<()> {
 
 async fn run(cfg: Config, paths: Paths) -> Result<()> {
     let token = auth::load_or_create_token(&paths.token)?;
+    let clients = ClientStore::open(&paths.clients_db)?;
     let recorder = if cfg.recorder.enabled {
         Recorder::start(paths.db.clone(), cfg.recorder.max_rows)?
     } else {
@@ -97,6 +99,7 @@ async fn run(cfg: Config, paths: Paths) -> Result<()> {
     let state = Arc::new(AppInner {
         port: cfg.gateway_port,
         token,
+        clients,
         upstream,
         http: gateway::http_client(),
         recorder,
