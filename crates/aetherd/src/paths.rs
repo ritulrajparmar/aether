@@ -18,6 +18,8 @@ pub struct Paths {
     pub engine_pid: PathBuf,
     pub state: PathBuf,
     pub db: PathBuf,
+    /// Client credentials (name, SHA-256 of token, priority). Separate from the prunable recorder DB.
+    pub clients_db: PathBuf,
     pub default_preset: PathBuf,
 }
 
@@ -33,6 +35,7 @@ impl Paths {
             engine_pid: run_dir.join("engine.pid"),
             state: run_dir.join("state.json"),
             db: root.join("aether.db"),
+            clients_db: root.join("clients.db"),
             default_preset: root.join("models.ini"),
             run_dir,
             root,

@@ -8,6 +8,7 @@
 compile_error!("aetherd targets macOS and Linux only");
 
 pub mod auth;
+pub mod clients;
 pub mod config;
 pub mod gateway;
 pub mod inspect;

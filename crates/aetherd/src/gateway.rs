@@ -1,21 +1,24 @@
 //! The gateway: the only port clients talk to.
 //!
 //! * Every request: Host allow-list (DNS rebinding), Origin allow-list, bearer token.
+//!   The token is the admin token or a per-client token ([`crate::clients`]). Everything under
+//!   `/v1/aether/` except `status` is admin-only.
 //! * `/v1/*` passthrough to the engine with upstream status + headers preserved
 //!   (never forces `text/event-stream`), engine key swapped in for the client token.
 //! * Non-streaming responses get an `x-aether-warnings` header when the inspector finds a
 //!   problem; every request becomes a flight-recorder row.
 
 use crate::auth;
+use crate::clients::{ClientError, ClientStore, Identity, Priority};
 use crate::inspect::{Observed, SseInspector};
 use crate::recorder::{Recorder, RequestRecord};
 use crate::supervisor::EngineState;
 use axum::body::{Body, Bytes};
-use axum::extract::{Query, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get};
+use axum::routing::{any, delete, get};
 use axum::{Json, Router};
 use futures::Stream;
 use serde::Deserialize;
@@ -96,7 +99,9 @@ impl Upstream {
 
 pub struct AppInner {
     pub port: u16,
+    /// Admin token (the `token` file).
     pub token: String,
+    pub clients: ClientStore,
     pub upstream: Upstream,
     pub http: reqwest::Client,
     pub recorder: Recorder,
@@ -120,6 +125,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/aether/status", get(status))
         .route("/v1/aether/requests", get(requests))
         .route("/v1/aether/logs", get(logs))
+        .route("/v1/aether/clients", get(list_clients).post(create_client))
+        .route("/v1/aether/clients/{name}", delete(revoke_client))
         .route("/v1/{*rest}", any(proxy))
         .fallback(|| async { api_error(StatusCode::NOT_FOUND, "not_found", "unknown route") })
         .layer(middleware::from_fn_with_state(state.clone(), guard))
@@ -130,7 +137,19 @@ pub fn api_error(status: StatusCode, kind: &str, msg: &str) -> Response {
     (status, Json(json!({"error": {"type": kind, "message": msg}}))).into_response()
 }
 
-async fn guard(State(s): State<AppState>, req: Request, next: Next) -> Response {
+/// Routes under `/v1/aether/` that any authenticated client may call. Everything else there is
+/// admin-only.
+const CLIENT_AETHER_ROUTES: &[&str] = &["/v1/aether/status"];
+
+fn identify(s: &AppInner, headers: &HeaderMap) -> Option<Identity> {
+    let t = auth::extract_token(headers)?;
+    if auth::token_matches(t, &s.token) {
+        return Some(Identity::Admin);
+    }
+    s.clients.authenticate(t).map(Identity::Client)
+}
+
+async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> Response {
     let h = req.headers();
     let host = h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
     if !auth::host_allowed(host, s.port) {
@@ -149,12 +168,17 @@ async fn guard(State(s): State<AppState>, req: Request, next: Next) -> Response 
             "cross-origin requests are not allowed",
         );
     }
-    if req.uri().path() != "/health" {
-        match auth::extract_token(h) {
-            Some(t) if auth::token_matches(t, &s.token) => {}
-            _ => return api_error(StatusCode::UNAUTHORIZED, "unauthorized", "missing or invalid token"),
-        }
+    let path = req.uri().path();
+    if path == "/health" {
+        return next.run(req).await;
     }
+    let Some(id) = identify(&s, h) else {
+        return api_error(StatusCode::UNAUTHORIZED, "unauthorized", "missing or invalid token");
+    };
+    if path.starts_with("/v1/aether/") && !CLIENT_AETHER_ROUTES.contains(&path) && !id.is_admin() {
+        return api_error(StatusCode::FORBIDDEN, "forbidden", "this route needs the admin token");
+    }
+    req.extensions_mut().insert(id);
     next.run(req).await
 }
 
@@ -188,6 +212,73 @@ async fn logs(State(s): State<AppState>, Query(q): Query<LimitQ>) -> impl IntoRe
         .map(|l| l.tail(q.limit.unwrap_or(200).min(5000) as usize))
         .unwrap_or_default();
     Json(json!({"lines": lines}))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateClientReq {
+    name: String,
+    priority: String,
+}
+
+fn client_error(e: ClientError) -> Response {
+    match e {
+        ClientError::Invalid(m) => api_error(StatusCode::BAD_REQUEST, "invalid_request", &m),
+        ClientError::Conflict(m) => api_error(StatusCode::CONFLICT, "conflict", &m),
+        ClientError::Internal(e) => {
+            tracing::error!("client store: {e:#}");
+            api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal", "client store error")
+        }
+    }
+}
+
+async fn list_clients(State(s): State<AppState>) -> impl IntoResponse {
+    Json(json!({"data": s.clients.list()}))
+}
+
+/// Body is parsed by hand so every bad request is a 400 in our error shape (axum's `Json`
+/// extractor would answer 415/422 in its own format).
+async fn create_client(State(s): State<AppState>, body: Bytes) -> Response {
+    let r: CreateClientReq = match serde_json::from_slice(&body) {
+        Ok(r) => r,
+        Err(e) => {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                &format!("expected {{\"name\": …, \"priority\": \"interactive|agent|batch\"}}: {e}"),
+            );
+        }
+    };
+    let priority: Priority = match r.priority.parse() {
+        Ok(p) => p,
+        Err(e) => return client_error(e),
+    };
+    let store = s.clients.clone();
+    match tokio::task::spawn_blocking(move || store.create(&r.name, priority)).await {
+        Ok(Ok((c, token))) => (
+            StatusCode::CREATED,
+            Json(json!({
+                "name": c.name,
+                "priority": c.priority,
+                "created_ms": c.created_ms,
+                "token": token,
+                "note": "store this token now; Aether keeps only its SHA-256 and cannot show it again",
+            })),
+        )
+            .into_response(),
+        Ok(Err(e)) => client_error(e),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal", &e.to_string()),
+    }
+}
+
+async fn revoke_client(State(s): State<AppState>, Path(name): Path<String>) -> Response {
+    let store = s.clients.clone();
+    match tokio::task::spawn_blocking(move || store.revoke(&name)).await {
+        Ok(Ok(true)) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Ok(false)) => api_error(StatusCode::NOT_FOUND, "not_found", "no such client"),
+        Ok(Err(e)) => client_error(e),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal", &e.to_string()),
+    }
 }
 
 const HOP_BY_HOP: &[&str] = &[
@@ -241,6 +332,7 @@ struct ReqMeta {
     path: String,
     model: Option<String>,
     stream: bool,
+    client: String,
 }
 
 fn make_record(
@@ -253,7 +345,7 @@ fn make_record(
 ) -> RequestRecord {
     RequestRecord {
         ts_ms: m.ts_ms,
-        client: "default".into(),
+        client: m.client.clone(),
         method: m.method.clone(),
         path: m.path.clone(),
         model: m.model.clone(),
@@ -293,6 +385,11 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
         .map(|p| p.as_str().to_string())
         .unwrap_or(path.clone());
     let headers = req.headers().clone();
+    let client = req
+        .extensions()
+        .get::<Identity>()
+        .map(|i| i.name().to_string())
+        .unwrap_or_default();
     let body = match axum::body::to_bytes(req.into_body(), MAX_REQUEST_BYTES).await {
         Ok(b) => b,
         Err(_) => {
@@ -321,6 +418,7 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
         path: path.clone(),
         model,
         stream: wants_stream,
+        client,
     };
 
     let mut up_headers = HeaderMap::new();
