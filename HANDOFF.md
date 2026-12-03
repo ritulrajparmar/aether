@@ -72,6 +72,7 @@ aether/
 │   ├── research/gap-analysis.md   ← full research report with sources
 │   └── upstream/         ← PR drafts for llama.cpp
 ├── scripts/probe.sh      ← Phase 0 fact probe (run on the target Mac)
+├── scripts/soak.sh       ← Gate 1 soak (FDs, memory, restarts, statuses, clean shutdown)
 ├── engines.lock          ← pinned llama.cpp build (fill in during Phase 0)
 ├── presets/              ← per-agent presets (Phase 2)
 ├── macos/                ← SwiftUI client (Phase 3; README only for now)
@@ -82,7 +83,7 @@ aether/
     └── tests/{gateway,supervisor,clients,priority,agent,presets,router_api,signals}.rs
 ```
 
-## 4. Current status (2026-12-03: Phase 0, Phase 1 items 1–7; Gate 1 soak script remains)
+## 4. Current status (2026-12-03: Phase 0 and Phase 1 done; the 24 h soak run is pending)
 
 **Phase 0 / Gate 0: done** on the target Mac (macOS arm64, Darwin 27.2, 16 GB, Rust 1.100.1).
 Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `raw-20261202T155243/`.
@@ -243,6 +244,30 @@ in `docs/facts/raw-20261203-signals/`.
   got `prompt_cache_miss`; a 2678-token stream got `context_overflow` (n_ctx 2048); 1800 + 248
   tokens got `near_context_limit`; a v2 database upgraded to v3.
 
+**Gate 1 soak and threat model: done** on branch `phase1-soak` (stacked on
+`phase1-recorder-signals`).
+- `scripts/soak.sh` runs aetherd under mixed traffic for `--duration` (default 24 h):
+  interactive and agent clients, streams the client abandons mid-way, admin polling
+  (status/requests/logs/clients, and on a real engine models, SSE and a model unload every ~100
+  rounds), client create/revoke churn, and rejected requests (no token, forged Host). It samples
+  the daemon's open FDs and memory (macOS `phys_footprint`, which counts compressed pages that
+  RSS misses; RSS elsewhere) and fails if late-run maxima exceed early-run maxima (+8 FDs;
+  +10 % +16 MiB), the engine restarts, any request gets an unexpected status, aetherd panics,
+  or SIGTERM leaves a process. CI runs a 2-minute version against the fixture engine, which now
+  answers chat completions (streams of 5 chunks, 50 ms apart).
+- Checked with deliberate leaks in the proxy handler: 1 FD per request failed (6348 → 11103
+  FDs), 16 KiB per request failed (105 → 179 MiB). Under RSS alone the memory leak passed, which
+  is why macOS uses `phys_footprint`.
+- New fact F-40 (found by the soak): unloading a model with a request in flight fails that
+  request with a 500 after the router's 10 s force-kill. The soak pauses chat traffic around
+  its own unloads.
+- README: status updated, and a threat model covering what the gateway enforces and what it
+  does not (programs running as you, and F-22: loaded models answer any local process).
+- **Not yet done: the full 24 h run** (§8). Short runs so far: fixture 2 min (21,729 requests,
+  FDs 28–31, memory flat, clean shutdown); real engine 5 min (b12774, Qwen3-0.6B Q8_0: 7,479
+  requests plus abandoned streams, one unload and reload, FDs 33 → 33, memory 8.7 → 10.0 MiB
+  while the recorder database grew, engine never restarted, clean shutdown).
+
 **Facts that change Phase 1 plans (§6):**
 - Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
   model by default.
@@ -336,7 +361,7 @@ Remaining items (the scaffold covers the rest):
    or a systemd user unit (Linux). The app bundle (Phase 5) switches to `SMAppService`.
 - **Gate 1 (automated):** existing tests stay green, plus: a client token can't call admin
   routes; a revoked token gets 401; with N agent requests saturating the engine, an interactive
-  request starts within one slot turnover; a 24-hour soak (`scripts/soak.sh`, to be written)
+  request starts within one slot turnover; a 24-hour soak (`scripts/soak.sh`)
   keeps the FD count constant and RSS bounded; real-engine integration tests run in CI only
   when `AETHER_E2E_LLAMA_SERVER` is set.
 
@@ -410,8 +435,8 @@ model re-uploads on Hugging Face.
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
    you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
 2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
-   Items 1–7 are done (§4; item 7 is unverified on Linux, F-31). Remaining: the Gate 1 soak
-   script (`scripts/soak.sh`). Add the F-22 threat-model note to README early.
+   Phase 1 is done (§4; item 7 is unverified on Linux, F-31). Before Phase 2, run the full
+   24 h soak on the real engine once (§8) and record the result in §4.
 3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
    `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
 
@@ -451,6 +476,10 @@ curl -N -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/model
 ./target/release/aetherd install-agent --print   # show the plist/unit first
 ./target/release/aetherd install-agent           # copy the binary somewhere stable first
 ./target/release/aetherd uninstall-agent
+# Gate 1 soak: fixture engine by default; prints PASS/FAIL per check, exit 1 on failure
+scripts/soak.sh --duration 2m --interval 5s                      # quick (CI runs this)
+scripts/soak.sh --release --engine .engines/llama-b12774/llama-server \
+  --model /path/to/model.gguf                                    # the 24 h Gate 1 run
 ```
 
 ## 9. Why the original Google AI handoff was replaced (errata summary)
