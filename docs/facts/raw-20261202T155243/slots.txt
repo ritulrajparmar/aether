@@ -1,0 +1,9 @@
+$ curl -H Authorization: Bearer probe-cc44d036366a5b66206ffd1a8e812ae8 http://127.0.0.1:62409/slots
+HTTP/1.1 400 Bad Request
+Server: llama.cpp
+Access-Control-Allow-Origin: 
+Content-Type: application/json; charset=utf-8
+Connection: close
+Content-Length: 104
+
+{"error":{"code":400,"message":"model name is missing from the request","type":"invalid_request_error"}}

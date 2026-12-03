@@ -1,0 +1,11 @@
+$ curl -H Authorization: Bearer probe-d0418a1001684ba12012646fbef0aec7 --max-time 3 http://127.0.0.1:62327/models/sse
+HTTP/1.1 200 OK
+Server: llama.cpp
+Access-Control-Allow-Origin: 
+X-Accel-Buffering: no
+Content-Type: text/event-stream
+Keep-Alive: timeout=5, max=100
+Transfer-Encoding: chunked
+
+curl: (28) Operation timed out after 3003 milliseconds with 0 bytes received
+
