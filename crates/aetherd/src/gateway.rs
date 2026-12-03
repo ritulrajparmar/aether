@@ -19,7 +19,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, delete, get};
+use axum::routing::{any, delete, get, post};
 use axum::{Json, Router};
 use futures::Stream;
 use serde::Deserialize;
@@ -101,6 +101,17 @@ impl Upstream {
         }
     }
 
+    /// The supervised router's pid (= its process group, F-23) once it is ready.
+    fn engine_pid(&self) -> Option<u32> {
+        match self {
+            Upstream::Supervised { state, .. } => match &*state.borrow() {
+                EngineState::Ready { pid, .. } => Some(*pid),
+                _ => None,
+            },
+            Upstream::Fixed { .. } => None,
+        }
+    }
+
     pub fn status_json(&self) -> Value {
         match self {
             Upstream::Fixed { base_url, .. } => json!({"mode": "external", "base_url": base_url}),
@@ -141,6 +152,9 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/aether/logs", get(logs))
         .route("/v1/aether/clients", get(list_clients).post(create_client))
         .route("/v1/aether/clients/{name}", delete(revoke_client))
+        .route("/v1/aether/models", get(list_models))
+        .route("/v1/aether/models/sse", get(models_sse))
+        .route("/v1/aether/models/{*rest}", post(model_action))
         .route("/v1/{*rest}", any(proxy))
         .fallback(|| async { api_error(StatusCode::NOT_FOUND, "not_found", "unknown route") })
         .layer(middleware::from_fn_with_state(state.clone(), guard))
@@ -684,4 +698,156 @@ impl Drop for RecordingStream {
     fn drop(&mut self) {
         self.finish();
     }
+}
+
+// ---- Router control API (Phase 1 item 3, admin only via `guard`) ----------------------------
+
+/// Call a router endpoint with the engine key. Connection errors become 502.
+async fn router_call(
+    s: &AppInner,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<reqwest::Response, Response> {
+    let (base, key) = s.upstream.resolve()?;
+    let mut r = s.http.request(method, format!("{base}{path}"));
+    if let Some(k) = &key {
+        r = r.bearer_auth(k);
+    }
+    if let Some(b) = &body {
+        r = r.json(b);
+    }
+    r.send().await.map_err(|e| {
+        api_error(
+            StatusCode::BAD_GATEWAY,
+            "upstream_unreachable",
+            &format!("router {path}: {e}"),
+        )
+    })
+}
+
+/// Pass a buffered router response through: status, headers and body unchanged.
+async fn passthrough(r: reqwest::Response) -> Response {
+    let status = StatusCode::from_u16(r.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let headers = r.headers().clone();
+    match r.bytes().await {
+        Ok(b) => {
+            let mut out = Response::builder().status(status);
+            copy_response_headers(&headers, out.headers_mut().expect("builder"), true);
+            out.body(Body::from(b))
+                .unwrap_or_else(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal", "response build failed"))
+        }
+        Err(e) => api_error(StatusCode::BAD_GATEWAY, "upstream_error", &e.to_string()),
+    }
+}
+
+/// `GET /v1/aether/models`: the router's `/models` (F-10), each entry with
+/// `aether.process` = `{pid, rss_bytes, footprint_bytes}` of its child when loaded, plus
+/// `engine` = the router process itself. Memory is only known for a supervised engine.
+async fn list_models(State(s): State<AppState>) -> Response {
+    let r = match router_call(&s, reqwest::Method::GET, "/models", None).await {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    if !r.status().is_success() {
+        return passthrough(r).await;
+    }
+    let mut v: Value = match r.json().await {
+        Ok(v) => v,
+        Err(e) => {
+            return api_error(
+                StatusCode::BAD_GATEWAY,
+                "upstream_error",
+                &format!("router /models: {e}"),
+            );
+        }
+    };
+    let procs = match s.upstream.engine_pid() {
+        Some(pid) => crate::procmem::sample(pid).await,
+        None => Vec::new(),
+    };
+    let engine = s
+        .upstream
+        .engine_pid()
+        .and_then(|pid| procs.iter().find(|p| p.pid == pid))
+        .map(|p| json!(p))
+        .unwrap_or(Value::Null);
+    if let Some(data) = v.get_mut("data").and_then(Value::as_array_mut) {
+        for m in data {
+            let port = m["status"]["args"].as_array().and_then(|a| {
+                let args: Vec<&str> = a.iter().filter_map(Value::as_str).collect();
+                crate::procmem::port_in(&args)
+            });
+            let process = port
+                .and_then(|port| {
+                    procs
+                        .iter()
+                        .find(|p| p.port == Some(port) && Some(p.pid) != s.upstream.engine_pid())
+                })
+                .map(|p| json!(p))
+                .unwrap_or(Value::Null);
+            if let Some(o) = m.as_object_mut() {
+                o.insert("aether".into(), json!({ "process": process }));
+            }
+        }
+    }
+    if let Some(o) = v.as_object_mut() {
+        o.insert("engine".into(), engine);
+    }
+    Json(v).into_response()
+}
+
+/// `POST /v1/aether/models/{id}/load|unload` → router `POST /models/load|unload {"model": id}`.
+/// The id may contain `/` and `:` (cache ids like `org/repo:Q8_0`), raw or percent-encoded.
+async fn model_action(State(s): State<AppState>, Path(rest): Path<String>) -> Response {
+    let Some((id, action)) = rest.rsplit_once('/') else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "use /v1/aether/models/{id}/load or /unload",
+        );
+    };
+    if !matches!(action, "load" | "unload") {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "use /v1/aether/models/{id}/load or /unload",
+        );
+    }
+    let id = id.trim_start_matches('/');
+    if id.is_empty() {
+        return api_error(StatusCode::BAD_REQUEST, "invalid_request", "model id is empty");
+    }
+    match router_call(
+        &s,
+        reqwest::Method::POST,
+        &format!("/models/{action}"),
+        Some(json!({"model": id})),
+    )
+    .await
+    {
+        Ok(r) => passthrough(r).await,
+        Err(e) => e,
+    }
+}
+
+/// `GET /v1/aether/models/sse`: the router's model event stream (F-36), relayed chunk by chunk.
+/// It ends when the router closes it or when the daemon starts shutting down.
+async fn models_sse(State(s): State<AppState>) -> Response {
+    let r = match router_call(&s, reqwest::Method::GET, "/models/sse", None).await {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    if !r.status().is_success() {
+        return passthrough(r).await;
+    }
+    let status = StatusCode::from_u16(r.status().as_u16()).unwrap_or(StatusCode::OK);
+    let headers = r.headers().clone();
+    let sched = s.scheduler.clone();
+    use futures::StreamExt;
+    let stream = r.bytes_stream().take_until(async move { sched.closed().await });
+    let mut out = Response::builder().status(status);
+    copy_response_headers(&headers, out.headers_mut().expect("builder"), true);
+    out.body(Body::from_stream(stream))
+        .unwrap_or_else(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "internal", "response build failed"))
 }

@@ -77,12 +77,12 @@ aether/
 ├── macos/                ← SwiftUI client (Phase 3; README only for now)
 ├── .github/workflows/ci.yml
 └── crates/aetherd/
-    ├── src/{main,lib,agent,config,paths,presets,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
+    ├── src/{main,lib,agent,config,paths,presets,procmem,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
     ├── src/bin/fake_engine.rs   ← TEST FIXTURE ONLY (fake llama-server)
-    └── tests/{gateway,supervisor,clients,priority,agent,presets}.rs
+    └── tests/{gateway,supervisor,clients,priority,agent,presets,router_api}.rs
 ```
 
-## 4. Current status (2026-12-03: Phase 0, Phase 1 items 1, 2, 4, 6 and 7)
+## 4. Current status (2026-12-03: Phase 0, Phase 1 items 1–4, 6 and 7)
 
 **Phase 0 / Gate 0: done** on the target Mac (macOS arm64, Darwin 27.2, 16 GB, Rust 1.100.1).
 Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `raw-20261202T155243/`.
@@ -200,6 +200,27 @@ Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `ra
   V and `flags = { jinja = false, "--temp" = 0.2 }` both served chat through the gateway; the
   children got `--no-jinja --temperature … --cache-type-v … --flash-attn`, and the scheduler
   discovered 2 slots for the first.
+
+**Phase 1 item 3 (router control API): done** on branch `phase1-router-api` (stacked on
+`phase1-presets`). Admin only (client tokens get 403 from the existing guard).
+- `GET /v1/aether/models`: the router's `/models` unchanged, plus `aether.process` per entry
+  (`pid`, `rss_bytes`, `footprint_bytes` of its child, matched by `--port`) and top-level `engine`
+  (the router process). `procmem.rs` uses `ps` and macOS `footprint` (F-37): no FFI, no bindgen.
+  Memory is `null` for an external upstream, an unloaded model, or on Linux (`footprint_bytes`).
+- `POST /v1/aether/models/{id}/load|unload` → router `POST /models/load|unload {"model": id}` with
+  the engine key; the router's status and body pass through (F-35: load returns 200 as soon as
+  the child is spawned; a failed load shows up only in `/models` and SSE). Ids may contain `/` and
+  `:` (raw or percent-encoded).
+- `GET /v1/aether/models/sse`: the router's event stream relayed chunk by chunk (F-36). The
+  `loaded` event carries the engine's own per-device memory (`model`, `context`, `compute`,
+  `free`), which `/models` lacks. The relay ends when `Scheduler::close()` runs (new
+  `Scheduler::closed()`), so an open stream never holds up graceful shutdown.
+- A not-ready engine gives the usual 503/502; router connection errors give 502.
+- Gate tests in `tests/router_api.rs` (403 for clients, list + `aether` object + engine key,
+  load/unload forwarding and pass-through errors, id parsing, SSE relayed incrementally and ended
+  on shutdown, 503) and `procmem` unit tests. Five mutations each fail a test.
+- Real engine: load/unload through the API, a loaded 0.6B child at RSS 1101 MiB / footprint
+  321 MiB, 6 SSE events relayed, SIGTERM with a relay open exited at once with no engine left.
 
 **Facts that change Phase 1 plans (§6):**
 - Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
@@ -368,8 +389,8 @@ model re-uploads on Hugging Face.
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
    you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
 2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
-   Items 1, 2, 4, 6 and 7 are done (§4; item 7 is unverified on Linux, F-31). Remaining: 3
-   (router control API), then 5 (recorder signals), then the Gate 1 soak script. Add the F-22 threat-model note to README early.
+   Items 1–4, 6 and 7 are done (§4; item 7 is unverified on Linux, F-31). Remaining: 5
+   (recorder signals), then the Gate 1 soak script. Add the F-22 threat-model note to README early.
 3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
    `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
 
@@ -399,6 +420,10 @@ tail -f "$HOME/Library/Application Support/Aether/logs/engine.log"
 #   cache_type_v = "q8_0"            # flash-attn = on is added
 #   flags = { n-gpu-layers = 99 }    # any other llama-server flag, by long name
 ./target/release/aetherd print-presets
+# router control (admin token)
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/models   # + memory
+curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/models/qwen3-0.6b/load
+curl -N -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/models/sse
 # run as a per-user service (LaunchAgent / systemd user unit); restarts after a crash
 ./target/release/aetherd install-agent --print   # show the plist/unit first
 ./target/release/aetherd install-agent           # copy the binary somewhere stable first

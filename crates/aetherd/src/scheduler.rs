@@ -129,6 +129,8 @@ struct Inner {
     seq: std::sync::atomic::AtomicU64,
     /// Set by `close()`; checked under the `gates` lock.
     closed: std::sync::atomic::AtomicBool,
+    /// Wakes `closed()` futures.
+    close_notify: tokio::sync::Notify,
 }
 
 #[derive(Clone)]
@@ -174,6 +176,7 @@ impl Scheduler {
             gates: Mutex::new(HashMap::new()),
             seq: std::sync::atomic::AtomicU64::new(0),
             closed: std::sync::atomic::AtomicBool::new(false),
+            close_notify: tokio::sync::Notify::new(),
         }))
     }
 
@@ -283,6 +286,22 @@ impl Scheduler {
             for q in &mut g.queues {
                 q.clear(); // dropping the senders wakes each waiter with an error
             }
+        }
+        drop(gates);
+        self.0.close_notify.notify_waiters();
+    }
+
+    /// Resolves once `close()` has been called (daemon shutdown). Long-lived responses such as
+    /// the SSE relay end on it, so graceful shutdown is not held open by them.
+    pub async fn closed(&self) {
+        loop {
+            let n = self.0.close_notify.notified();
+            tokio::pin!(n);
+            n.as_mut().enable(); // register before checking, so a close in between is not missed
+            if self.is_closed() {
+                return;
+            }
+            n.await;
         }
     }
 
