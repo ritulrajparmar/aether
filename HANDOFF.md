@@ -80,10 +80,11 @@ aether/
 └── crates/aetherd/
     ├── src/{main,lib,agent,config,paths,presets,procmem,signals,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
     ├── src/bin/fake_engine.rs   ← TEST FIXTURE ONLY (fake llama-server)
-    └── tests/{gateway,supervisor,clients,priority,agent,presets,router_api,signals}.rs
+    └── tests/{gateway,supervisor,clients,priority,agent,presets,router_api,signals,
+                responses_cut,conformance}.rs   ← conformance: live engine, env-gated
 ```
 
-## 4. Current status (2026-12-03: Phase 0 and Phase 1 done; the 24 h soak run is pending)
+## 4. Current status (2026-12-03: Phase 0 and Phase 1 done, 24 h soak pending; Phase 2 conformance suite)
 
 **Phase 0 / Gate 0: done** on the target Mac (macOS arm64, Darwin 27.2, 16 GB, Rust 1.100.1).
 Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `raw-20261202T155243/`.
@@ -268,6 +269,30 @@ in `docs/facts/raw-20261203-signals/`.
   requests plus abandoned streams, one unload and reload, FDs 33 → 33, memory 8.7 → 10.0 MiB
   while the recorder database grew, engine never restarted, clean shutdown).
 
+**Phase 2, conformance suite: done** on branch `phase2-conformance` (stacked on `phase1-soak`).
+- What clients send: Claude Code 2.1.211 captured against a local stub (structure only, no
+  prompt text or ids), Codex from source at openai/codex `c32c14c`
+  (`docs/facts/raw-20261203-clients/README.md`).
+- Probes through aetherd on b12774 (`docs/facts/raw-20261203-conformance/`, `probe.py`):
+  - **Messages (Claude Code): works as sent** (F-43): `?beta=true`, `max_tokens` 64000 above
+    n_ctx, adaptive thinking, extra fields, mid-conversation `system` role; tool use, tool-result
+    round trip, `stop_reason: max_tokens`, exact `count_tokens`, prefix reuse.
+  - **Chat: works** (tool calls, round trip, `length`, prefix reuse).
+  - **Responses (Codex): three gaps.** F-17 (CHANGED): `custom` (freeform `apply_patch`),
+    `web_search` and `namespace` tools are silently dropped, so the model never sees
+    `apply_patch`, and `custom_tool_call` input items get 400. F-41: a `reasoning` input item
+    without a non-empty `content` array gets 400 (Codex sends `content: null`). F-42: a cut at
+    `max_output_tokens` is reported as `completed`.
+- aetherd fix for F-42: the recorder compares `output_tokens` with the request's
+  `max_output_tokens` and records `finish_reason: max_output_tokens` plus the warning
+  `truncated_as_completed` (also in `x-aether-warnings`). Gate tests in
+  `tests/responses_cut.rs` (captured payloads, through the gateway); 6 mutations each fail a test.
+- `tests/conformance.rs` replays the captured request bodies (with `temperature: 0`) through a
+  real aetherd + engine: 25 checks over the three APIs, including the known gaps, so an engine
+  change shows up as a failure. Skips unless `AETHER_E2E_LLAMA_SERVER` and `AETHER_E2E_MODEL`
+  are set (§8). Run on Qwen3-0.6B Q8_0: 25/25, 25 s.
+- Only one model family so far; Gate 2 needs three.
+
 **Facts that change Phase 1 plans (§6):**
 - Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
   model by default.
@@ -435,8 +460,14 @@ model re-uploads on Hugging Face.
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
    you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
 2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
-   Phase 1 is done (§4; item 7 is unverified on Linux, F-31). Before Phase 2, run the full
-   24 h soak on the real engine once (§8) and record the result in §4.
+   Phase 1 is done (§4; item 7 is unverified on Linux, F-31). Run the full 24 h soak on the
+   real engine once (§8) and record the result in §4.
+   Phase 2 next steps, in order: (a) a Codex adapter in `adapters.rs` for F-17/F-41: send
+   `custom` tools as `function` tools with one string parameter and map `custom_tool_call*`
+   items both ways (streams too), drop `reasoning` items without content text; draft the
+   upstream issues in `docs/upstream/`; flip the known-gap checks. (b) Run the conformance
+   suite on two more model families (Gate 2). (c) Agent presets (`presets/`), each with a
+   passing conformance case. (d) The knowledge index.
 3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
    `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
 
@@ -480,6 +511,9 @@ curl -N -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/model
 scripts/soak.sh --duration 2m --interval 5s                      # quick (CI runs this)
 scripts/soak.sh --release --engine .engines/llama-b12774/llama-server \
   --model /path/to/model.gguf                                    # the 24 h Gate 1 run
+# Phase 2 conformance suite (live engine; ~30 s with a 0.6B model)
+AETHER_E2E_LLAMA_SERVER=.engines/llama-b12774/llama-server AETHER_E2E_MODEL=/path/to/model.gguf \
+  cargo test --test conformance -- --nocapture
 ```
 
 ## 9. Why the original Google AI handoff was replaced (errata summary)

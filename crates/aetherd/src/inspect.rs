@@ -7,6 +7,8 @@
 //! * `incomplete_stream`        — stream ended without a finish signal (client abort / crash)
 //! * `context_overflow`         — the engine refused the prompt as larger than n_ctx (F-12)
 //! * `near_context_limit`       — prompt + completion used ≥ 95% of the per-slot n_ctx (F-38)
+//! * `truncated_as_completed`   — a Responses request used all of `max_output_tokens` but the
+//!   engine said `completed` (F-42); recorded as `finish_reason: max_output_tokens`
 //!
 //! `prompt_cache_miss` needs history across requests and lives in `signals.rs`.
 
@@ -32,6 +34,8 @@ pub struct Observed {
     pub finished: bool,
     /// `(n_prompt_tokens, n_ctx)` from a 400 `exceed_context_size_error` (F-12).
     pub context_overflow: Option<(i64, i64)>,
+    /// The engine said `completed` although the output reached `max_output_tokens` (F-42).
+    pub truncated_as_completed: bool,
 }
 
 /// Share of n_ctx at which `near_context_limit` is raised.
@@ -237,6 +241,18 @@ impl Observed {
         e.push_str(part);
     }
 
+    /// F-42: llama-server's Responses API reports a cut at `max_output_tokens` as `completed`.
+    /// With the request's limit known, an output that used all of it is a cut, not a stop.
+    pub fn apply_output_limit(&mut self, max_output_tokens: Option<i64>) {
+        if let (Some(limit), Some(n)) = (max_output_tokens, self.completion_tokens)
+            && n >= limit
+            && self.finish_reason.as_deref() == Some("stop")
+        {
+            self.finish_reason = Some("max_output_tokens".into());
+            self.truncated_as_completed = true;
+        }
+    }
+
     pub fn hit_length_limit(&self) -> bool {
         matches!(
             self.finish_reason.as_deref(),
@@ -259,6 +275,9 @@ impl Observed {
         }
         if self.tool_calls_valid() == Some(false) {
             w.push("invalid_tool_call_json");
+        }
+        if self.truncated_as_completed {
+            w.push("truncated_as_completed");
         }
         if is_stream && (!completed || !self.finished) {
             w.push("incomplete_stream");

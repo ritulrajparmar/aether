@@ -1,0 +1,101 @@
+{
+ "model": "m",
+ "max_tokens": 64000,
+ "stream": true,
+ "thinking": {
+  "type": "adaptive",
+  "display": "omitted"
+ },
+ "output_config": {
+  "effort": "high"
+ },
+ "context_management": {
+  "edits": [
+   {
+    "type": "clear_thinking_20251015",
+    "keep": "all"
+   }
+  ]
+ },
+ "metadata": {
+  "user_id": "{\"device_id\":\"x\",\"session_id\":\"y\"}"
+ },
+ "system": [
+  {
+   "type": "text",
+   "text": "x-anthropic-billing-header: cc_version=2.1.211"
+  },
+  {
+   "type": "text",
+   "text": "You are a coding agent.",
+   "cache_control": {
+    "type": "ephemeral",
+    "ttl": "1h"
+   }
+  },
+  {
+   "type": "text",
+   "text": "Use the tools to answer. Be brief.",
+   "cache_control": {
+    "type": "ephemeral",
+    "ttl": "1h"
+   }
+  }
+ ],
+ "tools": [
+  {
+   "name": "Read",
+   "description": "Read a file from disk.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "file_path": {
+      "type": "string",
+      "description": "Absolute path"
+     }
+    },
+    "required": [
+     "file_path"
+    ]
+   }
+  },
+  {
+   "name": "Bash",
+   "description": "Run a shell command.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+     "command": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "command"
+    ]
+   }
+  }
+ ],
+ "messages": [
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Read the file /etc/hosts using the Read tool."
+    },
+    {
+     "type": "text",
+     "text": "(context)",
+     "cache_control": {
+      "type": "ephemeral",
+      "ttl": "1h"
+     }
+    }
+   ]
+  },
+  {
+   "role": "system",
+   "content": "Today's date is 2026-12-03."
+  }
+ ]
+}

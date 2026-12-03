@@ -371,6 +371,8 @@ struct ReqMeta {
     n_ctx: Option<i64>,
     /// Prompt fingerprint for `prompt_cache_miss` (chat, messages, responses).
     prefix: Option<crate::signals::PrefixKeys>,
+    /// `/v1/responses` only: the request's `max_output_tokens` (F-42).
+    max_output_tokens: Option<i64>,
 }
 
 impl ReqMeta {
@@ -469,17 +471,20 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
             );
         }
     };
-    let (model, wants_stream, prefix) = if method == Method::POST {
+    let (model, wants_stream, prefix, max_output_tokens) = if method == Method::POST {
         match serde_json::from_slice::<Value>(&body) {
             Ok(v) => (
                 v.get("model").and_then(Value::as_str).map(String::from),
                 v.get("stream").and_then(Value::as_bool).unwrap_or(false),
                 crate::signals::PrefixKeys::from_request(&path, &v),
+                (path == "/v1/responses")
+                    .then(|| v.get("max_output_tokens").and_then(Value::as_i64))
+                    .flatten(),
             ),
-            Err(_) => (None, false, None),
+            Err(_) => (None, false, None, None),
         }
     } else {
-        (None, false, None)
+        (None, false, None, None)
     };
     let n_ctx = model.as_deref().and_then(|m| s.scheduler.n_ctx(m)).map(i64::from);
     let mut meta = ReqMeta {
@@ -494,6 +499,7 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
         queue_ms: None,
         n_ctx,
         prefix,
+        max_output_tokens,
     };
 
     // Priority admission: wait for a slot on this model before touching the engine.
@@ -602,6 +608,7 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
     if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
         o.observe(&v);
     }
+    o.apply_output_limit(meta.max_output_tokens);
     if let (Some((_, n)), Some(model)) = (o.context_overflow, &meta.model)
         && let Ok(n) = u32::try_from(n)
     {
@@ -702,6 +709,7 @@ impl RecordingStream {
         }
         self.done = true;
         self.permit = None;
+        self.sse.obs.apply_output_limit(self.meta.max_output_tokens);
         let w = self
             .meta
             .warnings(&self.recorder, self.status, &self.sse.obs, true, self.completed);

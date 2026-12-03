@@ -1,0 +1,88 @@
+{
+ "model": "m",
+ "stream": true,
+ "input": [
+  {
+   "type": "message",
+   "role": "developer",
+   "content": [
+    {
+     "type": "input_text",
+     "text": "You are Codex, a coding agent. Use tools."
+    }
+   ]
+  },
+  {
+   "type": "message",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_text",
+     "text": "List the files in /tmp using the shell tool."
+    }
+   ]
+  },
+  {
+   "type": "reasoning",
+   "summary": [],
+   "content": [
+    {
+     "type": "reasoning_text",
+     "text": "I will list /tmp."
+    }
+   ],
+   "encrypted_content": null
+  },
+  {
+   "type": "function_call",
+   "call_id": "call_1",
+   "name": "shell",
+   "arguments": "{\"command\":[\"ls\",\"/tmp\"]}"
+  },
+  {
+   "type": "function_call_output",
+   "call_id": "call_1",
+   "output": "a.txt\nb.txt"
+  }
+ ],
+ "tools": [
+  {
+   "type": "function",
+   "name": "shell",
+   "description": "Runs a shell command.",
+   "strict": false,
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "command": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "workdir": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "command"
+    ],
+    "additionalProperties": false
+   }
+  }
+ ],
+ "tool_choice": "auto",
+ "parallel_tool_calls": false,
+ "reasoning": {
+  "effort": "medium",
+  "summary": "auto"
+ },
+ "store": false,
+ "include": [
+  "reasoning.encrypted_content"
+ ],
+ "prompt_cache_key": "0193-session",
+ "text": {
+  "verbosity": "medium"
+ }
+}
