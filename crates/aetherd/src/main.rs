@@ -160,7 +160,8 @@ async fn run(cfg: Config, paths: Paths) -> Result<()> {
         Recorder::start(paths.db.clone(), cfg.recorder.max_rows)?
     } else {
         Recorder::disabled(paths.db.clone())
-    };
+    }
+    .with_cache_window(std::time::Duration::from_secs(cfg.recorder.cache_window_secs));
 
     // Bind the gateway BEFORE starting the engine so a port clash fails fast.
     let addr = format!("127.0.0.1:{}", cfg.gateway_port);

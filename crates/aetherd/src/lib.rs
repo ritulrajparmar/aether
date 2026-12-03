@@ -20,4 +20,5 @@ pub mod procmem;
 pub mod recorder;
 pub mod rotlog;
 pub mod scheduler;
+pub mod signals;
 pub mod supervisor;

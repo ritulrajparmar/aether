@@ -77,12 +77,12 @@ aether/
 ├── macos/                ← SwiftUI client (Phase 3; README only for now)
 ├── .github/workflows/ci.yml
 └── crates/aetherd/
-    ├── src/{main,lib,agent,config,paths,presets,procmem,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
+    ├── src/{main,lib,agent,config,paths,presets,procmem,signals,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
     ├── src/bin/fake_engine.rs   ← TEST FIXTURE ONLY (fake llama-server)
-    └── tests/{gateway,supervisor,clients,priority,agent,presets,router_api}.rs
+    └── tests/{gateway,supervisor,clients,priority,agent,presets,router_api,signals}.rs
 ```
 
-## 4. Current status (2026-12-03: Phase 0, Phase 1 items 1–4, 6 and 7)
+## 4. Current status (2026-12-03: Phase 0, Phase 1 items 1–7; Gate 1 soak script remains)
 
 **Phase 0 / Gate 0: done** on the target Mac (macOS arm64, Darwin 27.2, 16 GB, Rust 1.100.1).
 Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `raw-20261202T155243/`.
@@ -221,6 +221,27 @@ Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `ra
   on shutdown, 503) and `procmem` unit tests. Five mutations each fail a test.
 - Real engine: load/unload through the API, a loaded 0.6B child at RSS 1101 MiB / footprint
   321 MiB, 6 SSE events relayed, SIGTERM with a relay open exited at once with no engine left.
+
+**Phase 1 item 5 (recorder signals): done** on branch `phase1-recorder-signals` (stacked on
+`phase1-router-api`). New evidence: F-38 (per-slot n_ctx) and F-39 (prompt-cache reuse), payloads
+in `docs/facts/raw-20261203-signals/`.
+- `context_overflow`: a 400 `exceed_context_size_error` (F-12), streamed or not; the row gets
+  `prompt_tokens = n_prompt_tokens` and `n_ctx` from the error, and the scheduler learns n_ctx.
+- `near_context_limit`: `prompt + completion ≥ 0.95·n_ctx` (total, since generation also fills
+  the slot). n_ctx is discovered from `/models` `meta.n_ctx` with the slots (F-38: it is per
+  slot) and shown in `/v1/aether/status` scheduler entries.
+- `prompt_cache_miss` (`signals.rs`): a hash chain over tools/system/instructions + messages
+  (Chat, Messages, Responses). Warns when an earlier full prompt of ≥ 256 tokens from the same
+  client and model, within `[recorder] cache_window_secs` (default 600), is a prefix of this
+  request and fewer than half of its tokens came from cache. Bounded memory (256 prompts per
+  pair, 1024 pairs). Success responses only.
+- Token accounting fixes: without `usage`, tokens come from `timings` (F-39); Anthropic prompt =
+  `input_tokens + cache_read + cache_creation`.
+- Recorder schema v3 adds `n_ctx` (old databases migrate in place). Gate tests in
+  `tests/signals.rs` (8, real payloads); 7 mutations each fail a test.
+- Real engine (ctx 2048): repeat reused 1351/1352 with no warning; after unload the same prompt
+  got `prompt_cache_miss`; a 2678-token stream got `context_overflow` (n_ctx 2048); 1800 + 248
+  tokens got `near_context_limit`; a v2 database upgraded to v3.
 
 **Facts that change Phase 1 plans (§6):**
 - Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
@@ -389,8 +410,8 @@ model re-uploads on Hugging Face.
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
    you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
 2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
-   Items 1–4, 6 and 7 are done (§4; item 7 is unverified on Linux, F-31). Remaining: 5
-   (recorder signals), then the Gate 1 soak script. Add the F-22 threat-model note to README early.
+   Items 1–7 are done (§4; item 7 is unverified on Linux, F-31). Remaining: the Gate 1 soak
+   script (`scripts/soak.sh`). Add the F-22 threat-model note to README early.
 3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
    `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
 
@@ -424,6 +445,8 @@ tail -f "$HOME/Library/Application Support/Aether/logs/engine.log"
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/models   # + memory
 curl -X POST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/models/qwen3-0.6b/load
 curl -N -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/models/sse
+# recorder warnings now include context_overflow, near_context_limit, prompt_cache_miss
+#   ([recorder] cache_window_secs = 600 sets the prompt-cache window)
 # run as a per-user service (LaunchAgent / systemd user unit); restarts after a crash
 ./target/release/aetherd install-agent --print   # show the plist/unit first
 ./target/release/aetherd install-agent           # copy the binary somewhere stable first

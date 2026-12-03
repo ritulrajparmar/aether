@@ -59,6 +59,8 @@ struct Gate {
     capacity: u32,
     /// Capacity came from the engine, not the default.
     discovered: bool,
+    /// Per-slot context size from the engine (F-38), for `near_context_limit`.
+    n_ctx: Option<u32>,
     last_discovery: Option<Instant>,
     in_use: u32,
     in_use_low: u32, // agent + batch
@@ -71,6 +73,7 @@ impl Gate {
         Gate {
             capacity: capacity.max(1),
             discovered: false,
+            n_ctx: None,
             last_discovery: None,
             in_use: 0,
             in_use_low: 0,
@@ -119,6 +122,8 @@ impl Gate {
 pub struct GateStats {
     pub capacity: u32,
     pub discovered: bool,
+    /// Per-slot context size, once the engine reported it.
+    pub n_ctx: Option<u32>,
     pub in_use: u32,
     pub waiting: BTreeMap<&'static str, usize>,
 }
@@ -305,6 +310,19 @@ impl Scheduler {
         }
     }
 
+    /// Record a model's per-slot context size (from `/models` `meta.n_ctx` or an overflow error).
+    pub fn set_n_ctx(&self, model: &str, n_ctx: u32) {
+        let mut gates = self.lock();
+        gates
+            .entry(model.to_string())
+            .or_insert_with(|| Gate::new(self.0.cfg.default_slots))
+            .n_ctx = Some(n_ctx);
+    }
+
+    pub fn n_ctx(&self, model: &str) -> Option<u32> {
+        self.lock().get(model).and_then(|g| g.n_ctx)
+    }
+
     /// Set a model's real slot count (from the engine) and admit waiters if it grew.
     pub fn set_capacity(&self, model: &str, capacity: u32) {
         let mut gates = self.lock();
@@ -350,6 +368,7 @@ impl Scheduler {
                     GateStats {
                         capacity: g.capacity,
                         discovered: g.discovered,
+                        n_ctx: g.n_ctx,
                         in_use: g.in_use,
                         waiting,
                     },

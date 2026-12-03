@@ -5,9 +5,10 @@
 //! * `tool_call_cut_by_length`  — generation hit the token limit while emitting a tool call
 //! * `invalid_tool_call_json`   — tool-call arguments are not valid JSON
 //! * `incomplete_stream`        — stream ended without a finish signal (client abort / crash)
+//! * `context_overflow`         — the engine refused the prompt as larger than n_ctx (F-12)
+//! * `near_context_limit`       — prompt + completion used ≥ 95% of the per-slot n_ctx (F-38)
 //!
-//! Context-truncation and prompt-cache-miss detection depend on llama-server response fields
-//! that must be confirmed in Phase 0 (docs/FACTS.md, items F-12/F-13) before they are enabled.
+//! `prompt_cache_miss` needs history across requests and lives in `signals.rs`.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -29,7 +30,12 @@ pub struct Observed {
     invalid_tool_calls: u32,
     /// saw a terminal event / finish reason
     pub finished: bool,
+    /// `(n_prompt_tokens, n_ctx)` from a 400 `exceed_context_size_error` (F-12).
+    pub context_overflow: Option<(i64, i64)>,
 }
+
+/// Share of n_ctx at which `near_context_limit` is raised.
+pub const NEAR_CONTEXT_RATIO: f64 = 0.95;
 
 impl Observed {
     pub fn observe(&mut self, v: &Value) {
@@ -90,11 +96,34 @@ impl Observed {
             }
         }
 
+        // llama.cpp context overflow (F-12): same JSON for stream and non-stream requests.
+        if let Some(e) = v.get("error")
+            && e.get("type").and_then(Value::as_str) == Some("exceed_context_size_error")
+            && let (Some(p), Some(n)) = (
+                e.get("n_prompt_tokens").and_then(Value::as_i64),
+                e.get("n_ctx").and_then(Value::as_i64),
+            )
+        {
+            self.context_overflow = Some((p, n));
+            self.prompt_tokens = Some(p);
+            return;
+        }
+
         self.observe_usage(v.get("usage"));
 
         if let Some(t) = v.get("timings") {
+            let get = |k: &str| t.get(k).and_then(Value::as_i64);
             if self.cached_tokens.is_none() {
-                self.cached_tokens = t.get("cache_n").and_then(Value::as_i64);
+                self.cached_tokens = get("cache_n");
+            }
+            // Streams without `include_usage` carry only timings (F-39); usage wins when present.
+            if self.prompt_tokens.is_none()
+                && let (Some(c), Some(p)) = (get("cache_n"), get("prompt_n"))
+            {
+                self.prompt_tokens = Some(c + p);
+            }
+            if self.completion_tokens.is_none() {
+                self.completion_tokens = get("predicted_n");
             }
             if let Some(tps) = t.get("predicted_per_second").and_then(Value::as_f64) {
                 self.decode_tps = Some(tps);
@@ -179,8 +208,13 @@ impl Observed {
     fn observe_usage(&mut self, u: Option<&Value>) {
         let Some(u) = u.filter(|u| u.is_object()) else { return };
         let get = |k: &str| u.get(k).and_then(Value::as_i64);
-        if let Some(p) = get("prompt_tokens").or_else(|| get("input_tokens")) {
+        if let Some(p) = get("prompt_tokens") {
             self.prompt_tokens = Some(p);
+        } else if let Some(i) = get("input_tokens") {
+            // Anthropic counts cache reads/writes outside input_tokens (F-39); OpenAI Responses
+            // includes them (its cached count is in input_tokens_details).
+            let extra = get("cache_read_input_tokens").unwrap_or(0) + get("cache_creation_input_tokens").unwrap_or(0);
+            self.prompt_tokens = Some(i + extra);
         }
         if let Some(c) = get("completion_tokens").or_else(|| get("output_tokens")) {
             self.completion_tokens = Some(c);
@@ -230,6 +264,28 @@ impl Observed {
             w.push("incomplete_stream");
         }
         w
+    }
+}
+
+impl Observed {
+    /// Context signals. `n_ctx` is the model's per-slot context if the gateway knows it; an
+    /// overflow error carries its own.
+    pub fn context_warnings(&self, n_ctx: Option<i64>) -> Vec<&'static str> {
+        if self.context_overflow.is_some() {
+            return vec!["context_overflow"];
+        }
+        let used = self.prompt_tokens.unwrap_or(0) + self.completion_tokens.unwrap_or(0);
+        match n_ctx {
+            Some(n) if n > 0 && self.prompt_tokens.is_some() && used as f64 >= NEAR_CONTEXT_RATIO * n as f64 => {
+                vec!["near_context_limit"]
+            }
+            _ => vec![],
+        }
+    }
+
+    /// The n_ctx to record: the overflow error's, else the gateway's.
+    pub fn n_ctx(&self, known: Option<i64>) -> Option<i64> {
+        self.context_overflow.map(|(_, n)| n).or(known)
     }
 }
 

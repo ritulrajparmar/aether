@@ -367,6 +367,41 @@ struct ReqMeta {
     client: String,
     priority: Option<Priority>,
     queue_ms: Option<i64>,
+    /// The model's per-slot n_ctx as known when the request started.
+    n_ctx: Option<i64>,
+    /// Prompt fingerprint for `prompt_cache_miss` (chat, messages, responses).
+    prefix: Option<crate::signals::PrefixKeys>,
+}
+
+impl ReqMeta {
+    /// All warnings for a finished request: response-shape ones (success only), context
+    /// signals, and `prompt_cache_miss` (success only; updates the cache history).
+    fn warnings(
+        &self,
+        rec: &Recorder,
+        status: u16,
+        o: &Observed,
+        is_stream: bool,
+        completed: bool,
+    ) -> Vec<&'static str> {
+        let ok = (200..300).contains(&status);
+        let mut w = if ok { o.warnings(is_stream, completed) } else { vec![] };
+        w.extend(o.context_warnings(self.n_ctx));
+        if ok
+            && let (Some(keys), Some(model)) = (&self.prefix, &self.model)
+            && rec.cache().check(
+                &self.client,
+                model,
+                keys,
+                o.prompt_tokens,
+                o.cached_tokens,
+                Instant::now(),
+            )
+        {
+            w.push("prompt_cache_miss");
+        }
+        w
+    }
 }
 
 fn make_record(
@@ -398,6 +433,7 @@ fn make_record(
         warnings: warnings.into_iter().map(String::from).collect(),
         priority: m.priority.map(|p| p.as_str().to_string()),
         queue_ms: m.queue_ms,
+        n_ctx: o.n_ctx(m.n_ctx),
     }
 }
 
@@ -433,17 +469,19 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
             );
         }
     };
-    let (model, wants_stream) = if method == Method::POST {
+    let (model, wants_stream, prefix) = if method == Method::POST {
         match serde_json::from_slice::<Value>(&body) {
             Ok(v) => (
                 v.get("model").and_then(Value::as_str).map(String::from),
                 v.get("stream").and_then(Value::as_bool).unwrap_or(false),
+                crate::signals::PrefixKeys::from_request(&path, &v),
             ),
-            Err(_) => (None, false),
+            Err(_) => (None, false, None),
         }
     } else {
-        (None, false)
+        (None, false, None)
     };
+    let n_ctx = model.as_deref().and_then(|m| s.scheduler.n_ctx(m)).map(i64::from);
     let mut meta = ReqMeta {
         ts_ms: now_ms(),
         started: Instant::now(),
@@ -454,6 +492,8 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
         client,
         priority: None,
         queue_ms: None,
+        n_ctx,
+        prefix,
     };
 
     // Priority admission: wait for a slot on this model before touching the engine.
@@ -562,15 +602,18 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
     if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
         o.observe(&v);
     }
-    let warnings = if status.is_success() {
-        o.warnings(false, true)
-    } else {
-        vec![]
-    };
+    if let (Some((_, n)), Some(model)) = (o.context_overflow, &meta.model)
+        && let Ok(n) = u32::try_from(n)
+    {
+        s.scheduler.set_n_ctx(model, n); // the engine just told us
+    }
+    let warnings = meta.warnings(&s.recorder, status.as_u16(), &o, false, true);
     let mut out = Response::builder().status(status);
     let h = out.headers_mut().expect("builder");
     copy_response_headers(&up_headers, h, true);
-    if !warnings.is_empty()
+    // Error bodies pass through untouched; their signals are only recorded.
+    if status.is_success()
+        && !warnings.is_empty()
         && let Ok(v) = HeaderValue::from_str(&warnings.join(","))
     {
         h.insert(HeaderName::from_static("x-aether-warnings"), v);
@@ -595,12 +638,14 @@ async fn discover_slots(http: reqwest::Client, base: String, key: Option<String>
         return;
     };
     let Ok(v) = r.json::<Value>().await else { return };
-    let loaded = v["data"].as_array().is_some_and(|d| {
+    let entry = v["data"].as_array().and_then(|d| {
         d.iter()
-            .any(|m| m["id"] == model.as_str() && m["status"]["value"] == "loaded")
+            .find(|m| m["id"] == model.as_str() && m["status"]["value"] == "loaded")
     });
-    if !loaded {
-        return;
+    let Some(entry) = entry else { return };
+    // Per-slot context (F-38): what a single request can use.
+    if let Some(n) = entry["meta"]["n_ctx"].as_u64().and_then(|n| u32::try_from(n).ok()) {
+        sched.set_n_ctx(&model, n);
     }
     let mut url = reqwest::Url::parse(&format!("{base}/slots")).ok();
     if let Some(u) = url.as_mut() {
@@ -657,11 +702,9 @@ impl RecordingStream {
         }
         self.done = true;
         self.permit = None;
-        let w = if (200..300).contains(&self.status) {
-            self.sse.obs.warnings(true, self.completed)
-        } else {
-            vec![]
-        };
+        let w = self
+            .meta
+            .warnings(&self.recorder, self.status, &self.sse.obs, true, self.completed);
         let rec = make_record(&self.meta, self.status, &self.sse.obs, self.ttft_ms, self.completed, w);
         self.recorder.record(rec);
     }

@@ -115,6 +115,8 @@ pub struct RecorderConfig {
     pub enabled: bool,
     /// Max rows kept; oldest are pruned.
     pub max_rows: u64,
+    /// `prompt_cache_miss` looks back this many seconds for the same client and model.
+    pub cache_window_secs: u64,
 }
 
 impl Default for RecorderConfig {
@@ -122,6 +124,7 @@ impl Default for RecorderConfig {
         RecorderConfig {
             enabled: true,
             max_rows: 100_000,
+            cache_window_secs: crate::recorder::DEFAULT_CACHE_WINDOW.as_secs(),
         }
     }
 }
