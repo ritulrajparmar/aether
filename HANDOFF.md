@@ -78,13 +78,13 @@ aether/
 ├── macos/                ← SwiftUI client (Phase 3; README only for now)
 ├── .github/workflows/ci.yml
 └── crates/aetherd/
-    ├── src/{main,lib,agent,config,paths,presets,procmem,signals,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
+    ├── src/{main,lib,adapters,agent,config,paths,presets,procmem,signals,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
     ├── src/bin/fake_engine.rs   ← TEST FIXTURE ONLY (fake llama-server)
     └── tests/{gateway,supervisor,clients,priority,agent,presets,router_api,signals,
-                responses_cut,conformance}.rs   ← conformance: live engine, env-gated
+                responses_cut,codex_adapter,conformance}.rs   ← conformance: live engine, env-gated
 ```
 
-## 4. Current status (2026-12-03: Phase 0 and Phase 1 done, 24 h soak pending; Phase 2 conformance suite)
+## 4. Current status (2026-12-03: Phase 0 and Phase 1 done, 24 h soak pending; Phase 2 conformance + Codex adapter)
 
 **Phase 0 / Gate 0: done** on the target Mac (macOS arm64, Darwin 27.2, 16 GB, Rust 1.100.1).
 Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `raw-20261202T155243/`.
@@ -293,6 +293,26 @@ in `docs/facts/raw-20261203-signals/`.
   are set (§8). Run on Qwen3-0.6B Q8_0: 25/25, 25 s.
 - Only one model family so far; Gate 2 needs three.
 
+**Phase 2, Codex adapter: done** on branch `phase2-codex-adapter` (stacked on
+`phase2-conformance`). `adapters.rs`, applied to `/v1/responses` only:
+- F-17: a `custom` tool is sent as a `function` with one string parameter `input` (its
+  description gets the grammar appended); `custom_tool_call` / `custom_tool_call_output` input
+  items become `function_call` (`{"input": …}`) / `function_call_output`. In the answer, a
+  `function_call` to such a tool becomes a `custom_tool_call` with the raw `input`: in
+  `output_item.added` / `.done`, the final `output`, and non-stream bodies. Its argument deltas
+  are dropped (Codex reads only finished items, `codex-rs/codex-api/src/sse/responses.rs`).
+- F-41: `reasoning` input items without non-empty `content` are dropped.
+- Requests that need none of this are forwarded byte for byte; SSE events the adapter does not
+  change are passed through unchanged (not re-serialized). The recorder still inspects the
+  engine's own answer.
+- `web_search` and `namespace` tools are still dropped by the engine (known gaps).
+- Gate tests in `tests/codex_adapter.rs` (captured payloads, chunk sizes 1/7/4096, an
+  unterminated last event, through the gateway); 12 mutations each fail a test. Live suite:
+  `apply_patch` reaches the model (339 vs 191 input tokens) and comes back as a
+  `custom_tool_call`, streamed and not; all three F-41 shapes now get 200.
+- Upstream draft: `docs/upstream/responses-custom-tools.md` (F-17, F-41, F-42).
+- Not tried with the real Codex CLI (not installed here); the shapes come from its source.
+
 **Facts that change Phase 1 plans (§6):**
 - Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
   model by default.
@@ -462,12 +482,9 @@ model re-uploads on Hugging Face.
 2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
    Phase 1 is done (§4; item 7 is unverified on Linux, F-31). Run the full 24 h soak on the
    real engine once (§8) and record the result in §4.
-   Phase 2 next steps, in order: (a) a Codex adapter in `adapters.rs` for F-17/F-41: send
-   `custom` tools as `function` tools with one string parameter and map `custom_tool_call*`
-   items both ways (streams too), drop `reasoning` items without content text; draft the
-   upstream issues in `docs/upstream/`; flip the known-gap checks. (b) Run the conformance
-   suite on two more model families (Gate 2). (c) Agent presets (`presets/`), each with a
-   passing conformance case. (d) The knowledge index.
+   Phase 2 next steps, in order: (a) run the conformance suite on two more model families
+   (Gate 2), and with the real Codex CLI once it is installed. (b) Agent presets
+   (`presets/`), each with a passing conformance case. (c) The knowledge index.
 3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
    `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
 

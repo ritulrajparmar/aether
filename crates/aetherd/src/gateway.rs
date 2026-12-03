@@ -461,7 +461,7 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
     let headers = req.headers().clone();
     let identity = req.extensions().get::<Identity>().cloned();
     let client = identity.as_ref().map(|i| i.name().to_string()).unwrap_or_default();
-    let body = match axum::body::to_bytes(req.into_body(), MAX_REQUEST_BYTES).await {
+    let mut body = match axum::body::to_bytes(req.into_body(), MAX_REQUEST_BYTES).await {
         Ok(b) => b,
         Err(_) => {
             return api_error(
@@ -471,16 +471,30 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
             );
         }
     };
+    let mut adapter: Option<crate::adapters::ResponsesAdapter> = None;
     let (model, wants_stream, prefix, max_output_tokens) = if method == Method::POST {
         match serde_json::from_slice::<Value>(&body) {
-            Ok(v) => (
-                v.get("model").and_then(Value::as_str).map(String::from),
-                v.get("stream").and_then(Value::as_bool).unwrap_or(false),
-                crate::signals::PrefixKeys::from_request(&path, &v),
-                (path == "/v1/responses")
-                    .then(|| v.get("max_output_tokens").and_then(Value::as_i64))
-                    .flatten(),
-            ),
+            Ok(mut v) => {
+                let fields = (
+                    v.get("model").and_then(Value::as_str).map(String::from),
+                    v.get("stream").and_then(Value::as_bool).unwrap_or(false),
+                    crate::signals::PrefixKeys::from_request(&path, &v),
+                    (path == "/v1/responses")
+                        .then(|| v.get("max_output_tokens").and_then(Value::as_i64))
+                        .flatten(),
+                );
+                // Engine gaps for Codex (F-17, F-41): the body is re-sent only if it changed.
+                if path == "/v1/responses" {
+                    let a = crate::adapters::adapt_responses_request(&mut v);
+                    if a.changed
+                        && let Ok(b) = serde_json::to_vec(&v)
+                    {
+                        body = Bytes::from(b);
+                        adapter = a.responses;
+                    }
+                }
+                fields
+            }
             Err(_) => (None, false, None, None),
         }
     } else {
@@ -580,6 +594,8 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
         copy_response_headers(resp.headers(), out.headers_mut().expect("builder"), true);
         let stream = RecordingStream {
             inner: Box::pin(resp.bytes_stream()),
+            rewriter: adapter.as_ref().filter(|_| status.is_success()).map(|a| a.sse()),
+            ended: false,
             sse: SseInspector::default(),
             meta,
             status: status.as_u16(),
@@ -596,7 +612,7 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
 
     // Non-streaming: buffer (bounded), inspect, add warnings header, record.
     let up_headers = resp.headers().clone();
-    let bytes = match read_bounded(resp, MAX_BUFFERED_RESPONSE_BYTES).await {
+    let mut bytes = match read_bounded(resp, MAX_BUFFERED_RESPONSE_BYTES).await {
         Ok(b) => b,
         Err(e) => {
             s.recorder
@@ -609,6 +625,15 @@ async fn proxy(State(s): State<AppState>, req: Request) -> Response {
         o.observe(&v);
     }
     o.apply_output_limit(meta.max_output_tokens);
+    // The recorder saw the engine's answer; the client gets the adapted one (F-17).
+    if status.is_success()
+        && let Some(a) = &adapter
+        && let Ok(mut v) = serde_json::from_slice::<Value>(&bytes)
+        && a.rewrite_response(&mut v)
+        && let Ok(b) = serde_json::to_vec(&v)
+    {
+        bytes = Bytes::from(b);
+    }
     if let (Some((_, n)), Some(model)) = (o.context_overflow, &meta.model)
         && let Ok(n) = u32::try_from(n)
     {
@@ -691,6 +716,10 @@ type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, reqwest::Error>> + Sen
 /// (client disconnect), so aborted streams are visible in the recorder.
 struct RecordingStream {
     inner: ByteStream,
+    /// Rewrites the answer for the client after the recorder has seen it (adapters.rs).
+    rewriter: Option<crate::adapters::SseRewriter>,
+    /// The upstream stream has ended; it is not polled again.
+    ended: bool,
     sse: SseInspector,
     meta: ReqMeta,
     status: u16,
@@ -723,24 +752,37 @@ impl Stream for RecordingStream {
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let this = &mut *self;
-        match this.inner.as_mut().poll_next(cx) {
-            Poll::Ready(Some(Ok(chunk))) => {
-                if this.ttft_ms.is_none() && !chunk.is_empty() {
-                    this.ttft_ms = Some(this.meta.started.elapsed().as_millis() as i64);
+        loop {
+            if this.ended {
+                return Poll::Ready(None);
+            }
+            match this.inner.as_mut().poll_next(cx) {
+                Poll::Ready(Some(Ok(chunk))) => {
+                    if this.ttft_ms.is_none() && !chunk.is_empty() {
+                        this.ttft_ms = Some(this.meta.started.elapsed().as_millis() as i64);
+                    }
+                    this.sse.feed(&chunk);
+                    let Some(rw) = this.rewriter.as_mut() else {
+                        return Poll::Ready(Some(Ok(chunk)));
+                    };
+                    let out = rw.push(&chunk);
+                    if !out.is_empty() {
+                        return Poll::Ready(Some(Ok(out)));
+                    } // else: the event is not complete yet (or was dropped); read on
                 }
-                this.sse.feed(&chunk);
-                Poll::Ready(Some(Ok(chunk)))
+                Poll::Ready(Some(Err(e))) => {
+                    this.finish();
+                    return Poll::Ready(Some(Err(e)));
+                }
+                Poll::Ready(None) => {
+                    this.ended = true;
+                    this.completed = true;
+                    this.finish();
+                    let rest = this.rewriter.as_mut().map(|rw| rw.finish()).unwrap_or_default();
+                    return Poll::Ready((!rest.is_empty()).then_some(Ok(rest)));
+                }
+                Poll::Pending => return Poll::Pending,
             }
-            Poll::Ready(Some(Err(e))) => {
-                this.finish();
-                Poll::Ready(Some(Err(e)))
-            }
-            Poll::Ready(None) => {
-                this.completed = true;
-                this.finish();
-                Poll::Ready(None)
-            }
-            Poll::Pending => Poll::Pending,
         }
     }
 }

@@ -2,8 +2,9 @@
 //! Codex from source; `docs/facts/raw-20261203-clients/`), replayed through aetherd and a real
 //! llama-server, per wire format: tool call, tool-result round trip, long-prefix reuse and
 //! length cut. Each check states the behaviour verified on b12774 (F-17, F-41…F-43,
-//! `docs/facts/raw-20261203-conformance/`). Checks named `known gap` pin an engine bug that a
-//! later adapter is meant to close: when one starts failing, the engine changed; update FACTS.md.
+//! `docs/facts/raw-20261203-conformance/`). Checks named `known gap` pin an engine bug that no
+//! adapter covers: when one starts failing, the engine changed; update FACTS.md. Checks named
+//! `adapter` verify aetherd's rewrites (`adapters.rs`) against the real engine.
 //!
 //! Runs only with a real engine (otherwise it prints why and passes):
 //!   AETHER_E2E_LLAMA_SERVER=.engines/llama-b12774/llama-server \
@@ -325,7 +326,15 @@ async fn conformance() {
         format!("status {s}, {call:?}"),
     );
     let base_in = resp["usage"]["input_tokens"].as_i64();
-    for t in ["custom", "web_search", "namespace"] {
+    // F-17: aetherd sends `custom` tools as functions (adapters.rs), so the model sees them.
+    let (s, body) = d.post("/v1/responses", &req("resp-codex-plus-custom")).await;
+    let n = response(&body)["usage"]["input_tokens"].as_i64();
+    r.check(
+        "responses: adapter F-17, `custom` tool reaches the model",
+        s == 200 && n > base_in,
+        format!("status {s}, input_tokens {n:?} vs {base_in:?} without it"),
+    );
+    for t in ["web_search", "namespace"] {
         let (s, body) = d.post("/v1/responses", &req(&format!("resp-codex-plus-{t}"))).await;
         let n = response(&body)["usage"]["input_tokens"].as_i64();
         r.check(
@@ -343,24 +352,52 @@ async fn conformance() {
         base_in.is_some_and(|b| cached + 2 >= b),
         format!("cached {cached} of {base_in:?}"),
     );
-    let (s, body) = d.post("/v1/responses", &req("resp-roundtrip-custom")).await;
+    // Asked to use apply_patch, the model now calls it, and Codex gets a custom_tool_call.
+    for stream in [true, false] {
+        let mut b = req("resp-custom-only-ask");
+        b["stream"] = json!(stream);
+        let (s, body) = d.post("/v1/responses", &b).await;
+        let resp = if stream {
+            response(&body)
+        } else {
+            serde_json::from_str(&body).unwrap_or(Value::Null)
+        };
+        let items: Vec<Value> = if stream {
+            events(&body)
+                .into_iter()
+                .filter(|e| e["type"] == "response.output_item.done")
+                .map(|e| e["item"].clone())
+                .collect()
+        } else {
+            resp["output"].as_array().cloned().unwrap_or_default()
+        };
+        let call = items.iter().find(|i| i["name"] == "apply_patch");
+        r.check(
+            &format!("responses: adapter F-17, apply_patch returned as custom_tool_call (stream {stream})"),
+            s == 200
+                && call.is_some_and(|c| {
+                    c["type"] == "custom_tool_call" && c["input"].as_str().is_some_and(|i| !i.is_empty())
+                }),
+            format!("status {s}, {call:?}"),
+        );
+    }
+    let (s, _) = d.post("/v1/responses", &req("resp-roundtrip-custom")).await;
     r.check(
-        "responses: known gap F-17, custom_tool_call input item rejected",
-        s == 400 && body.contains("Cannot determine type"),
+        "responses: adapter F-17, custom_tool_call input items accepted",
+        s == 200,
         format!("status {s}"),
     );
-    for (case, want) in [
-        ("resp-rt-reasoning-no-content", 400),
-        ("resp-rt-reasoning-empty-content", 400),
-        ("resp-rt-reasoning-content", 200),
-        ("resp-rt-no-reasoning", 200),
+    for case in [
+        "resp-rt-reasoning-no-content",
+        "resp-rt-reasoning-empty-content",
+        "resp-rt-reasoning-content",
+        "resp-rt-no-reasoning",
     ] {
         let (s, _) = d.post("/v1/responses", &req(case)).await;
-        let label = if want == 400 { "known gap F-41" } else { "F-41" };
         r.check(
-            &format!("responses: {label}, {case}"),
-            s == want,
-            format!("status {s}, want {want}"),
+            &format!("responses: adapter F-41, {case}"),
+            s == 200,
+            format!("status {s}"),
         );
     }
     for case in ["resp-lengthcut", "resp-lengthcut-nostream"] {
