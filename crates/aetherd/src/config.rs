@@ -27,6 +27,9 @@ pub struct Config {
     pub recorder: RecorderConfig,
     pub scheduler: SchedulerSection,
     pub engine_log: crate::rotlog::LogFileConfig,
+    /// `[[models]]`: router presets, written to `<root>/models.ini` at startup (see presets.rs).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<crate::presets::ModelEntry>,
 }
 
 impl Default for Config {
@@ -39,6 +42,7 @@ impl Default for Config {
             recorder: RecorderConfig::default(),
             scheduler: SchedulerSection::default(),
             engine_log: crate::rotlog::LogFileConfig::default(),
+            models: Vec::new(),
         }
     }
 }
@@ -196,6 +200,10 @@ impl Config {
             anyhow::bail!("upstream_override must be a loopback http URL, got {u}");
         }
         self.engine_log.validate()?;
+        crate::presets::validate(&self.models)?;
+        if !self.models.is_empty() && self.engine.models_preset.is_some() {
+            anyhow::bail!("set either [[models]] or engine.models_preset, not both");
+        }
         Ok(())
     }
 }

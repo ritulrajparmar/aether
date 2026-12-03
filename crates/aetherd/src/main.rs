@@ -27,6 +27,8 @@ enum Cmd {
     PrintArgs,
     /// Print the effective configuration as TOML.
     PrintConfig,
+    /// Print the models.ini that `[[models]]` in config.toml generates.
+    PrintPresets,
     /// Run aetherd as a per-user service: a LaunchAgent (macOS) or a systemd user unit (Linux).
     /// Restarts after a crash, not after a clean stop. Reinstalling replaces and restarts it.
     InstallAgent {
@@ -74,6 +76,14 @@ async fn main() -> Result<()> {
         }
         Cmd::PrintConfig => {
             print!("{}", toml::to_string_pretty(&cfg)?);
+            Ok(())
+        }
+        Cmd::PrintPresets => {
+            if cfg.models.is_empty() {
+                println!("; no [[models]] in {}", paths.config.display());
+            } else {
+                print!("{}", aetherd::presets::render(&cfg.models)?);
+            }
             Ok(())
         }
         Cmd::InstallAgent { no_load, print } => install_agent(&cfg, no_load, print),
@@ -142,6 +152,9 @@ fn install_agent(cfg: &Config, no_load: bool, print: bool) -> Result<()> {
 
 async fn run(cfg: Config, paths: Paths) -> Result<()> {
     let token = auth::load_or_create_token(&paths.token)?;
+    if let Some(p) = aetherd::presets::write(&paths, &cfg.models)? {
+        tracing::info!("wrote {} model presets to {}", cfg.models.len(), p.display());
+    }
     let clients = ClientStore::open(&paths.clients_db)?;
     let recorder = if cfg.recorder.enabled {
         Recorder::start(paths.db.clone(), cfg.recorder.max_rows)?

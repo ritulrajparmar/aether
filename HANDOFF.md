@@ -77,12 +77,12 @@ aether/
 ├── macos/                ← SwiftUI client (Phase 3; README only for now)
 ├── .github/workflows/ci.yml
 └── crates/aetherd/
-    ├── src/{main,lib,agent,config,paths,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
+    ├── src/{main,lib,agent,config,paths,presets,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
     ├── src/bin/fake_engine.rs   ← TEST FIXTURE ONLY (fake llama-server)
-    └── tests/{gateway,supervisor,clients,priority,agent}.rs
+    └── tests/{gateway,supervisor,clients,priority,agent,presets}.rs
 ```
 
-## 4. Current status (2026-12-03: Phase 0, Phase 1 items 1, 2, 6 and 7)
+## 4. Current status (2026-12-03: Phase 0, Phase 1 items 1, 2, 4, 6 and 7)
 
 **Phase 0 / Gate 0: done** on the target Mac (macOS arm64, Darwin 27.2, 16 GB, Rust 1.100.1).
 Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `raw-20261202T155243/`.
@@ -179,6 +179,27 @@ Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `ra
 - Not done: the launchd daemon log (`aetherd.log`) is not rotated (launchd doesn't rotate;
   aetherd's own output is small, the engine's goes to the rotated `engine.log`). No
   `agent-status` command yet (`launchctl print gui/$(id -u)/io.github.ritulrajparmar.aetherd`).
+
+**Phase 1 item 4 (presets): done** on branch `phase1-presets` (stacked on `phase1-install-agent`).
+- `presets.rs`: `[[models]]` in config.toml (`name`, exactly one of `hf_repo` / absolute `path`,
+  `ctx_size`, `parallel`, `cache_type_k`, `cache_type_v`, `flash_attn`, and `flags = { … }` for any
+  other llama-server flag by long name) → `<root>/models.ini` (0600, atomic), written at every
+  `aetherd run`. `aetherd print-presets` shows it. The first line is a "generated" header; a
+  models.ini without it is hand-written, and aetherd refuses to start rather than overwrite it.
+- A quantized cache gets `flash-attn = on` unless `flash_attn` is set; quantized V + `"off"` is a
+  config error (F-02, F-34). Booleans in `flags` become `--flag`/`--no-flag` (F-32).
+- Rejected at config load (the router would misread them or stop, F-32/F-33): names outside
+  `[A-Za-z0-9._-]{1,64}` (`:` is altered by the router), values with quotes, ` ;`/` #`, newlines
+  or edge whitespace, flags that duplicate a typed field, and reserved flags (`model`, `hf-repo`,
+  `alias`, `host`, `port`, `api-key*`, `models-*`, short aliases). `[[models]]` together with
+  `engine.models_preset` is an error. An unknown flag *name* still stops the router at startup
+  (F-33); aetherd does not keep a flag list, so the engine's last log line is the error.
+- Gate tests in `tests/presets.rs` (exact INI output, flash-attn rule, 26 rejection cases, file
+  ownership and 0600, `--models-preset` wiring). Five mutations each fail a test.
+- Real engine: an `hf_repo` model with `parallel = 2` and a local `path` with a space, quantized
+  V and `flags = { jinja = false, "--temp" = 0.2 }` both served chat through the gateway; the
+  children got `--no-jinja --temperature … --cache-type-v … --flash-attn`, and the scheduler
+  discovered 2 slots for the first.
 
 **Facts that change Phase 1 plans (§6):**
 - Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
@@ -347,8 +368,8 @@ model re-uploads on Hugging Face.
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
    you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
 2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
-   Items 1, 2, 6 and 7 are done (§4; item 7 is unverified on Linux, F-31). Suggested order:
-   4, 3 and 5. Add the F-22 threat-model note to README early.
+   Items 1, 2, 4, 6 and 7 are done (§4; item 7 is unverified on Linux, F-31). Remaining: 3
+   (router control API), then 5 (recorder signals), then the Gate 1 soak script. Add the F-22 threat-model note to README early.
 3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
    `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
 
@@ -370,6 +391,14 @@ curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
 curl -X DELETE -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/clients/claude-code
 # engine output: <data dir>/logs/engine.log (rotated; [engine_log] max_bytes / keep in config.toml)
 tail -f "$HOME/Library/Application Support/Aether/logs/engine.log"
+# models: add [[models]] to config.toml; aetherd writes models.ini at startup
+#   [[models]]
+#   name = "qwen3-0.6b"
+#   hf_repo = "ggml-org/Qwen3-0.6B-GGUF:Q8_0"
+#   ctx_size = 8192
+#   cache_type_v = "q8_0"            # flash-attn = on is added
+#   flags = { n-gpu-layers = 99 }    # any other llama-server flag, by long name
+./target/release/aetherd print-presets
 # run as a per-user service (LaunchAgent / systemd user unit); restarts after a crash
 ./target/release/aetherd install-agent --print   # show the plist/unit first
 ./target/release/aetherd install-agent           # copy the binary somewhere stable first
