@@ -1,7 +1,9 @@
+use aetherd::clients::ClientStore;
 use aetherd::config::Config;
 use aetherd::gateway::{self, AppInner, Upstream};
 use aetherd::paths::{Paths, write_private};
 use aetherd::recorder::Recorder;
+use aetherd::scheduler::Scheduler;
 use aetherd::{auth, supervisor};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -47,7 +49,8 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Cmd::PrintArgs => {
-            let args = supervisor::build_args(&cfg.engine, 0, &paths.engine_key, "<engine-key>", &paths.default_preset);
+            let engine = cfg.resolved_engine();
+            let args = supervisor::build_args(&engine, 0, &paths.engine_key, "<engine-key>", &paths.default_preset);
             println!("{} {}", cfg.engine.binary.display(), args.join(" "));
             println!("(port 0 is replaced by a free loopback port at launch)");
             Ok(())
@@ -61,6 +64,7 @@ async fn main() -> Result<()> {
 
 async fn run(cfg: Config, paths: Paths) -> Result<()> {
     let token = auth::load_or_create_token(&paths.token)?;
+    let clients = ClientStore::open(&paths.clients_db)?;
     let recorder = if cfg.recorder.enabled {
         Recorder::start(paths.db.clone(), cfg.recorder.max_rows)?
     } else {
@@ -82,7 +86,7 @@ async fn run(cfg: Config, paths: Paths) -> Result<()> {
             None,
         ),
         None => {
-            let h = supervisor::spawn(cfg.engine.clone(), paths.clone())?;
+            let h = supervisor::spawn_with_logs(cfg.resolved_engine(), paths.clone(), cfg.engine_log.clone())?;
             (
                 Upstream::Supervised {
                     state: h.state.clone(),
@@ -93,9 +97,12 @@ async fn run(cfg: Config, paths: Paths) -> Result<()> {
         }
     };
 
+    let scheduler = Scheduler::new(cfg.scheduler.runtime());
     let state = Arc::new(AppInner {
         port: cfg.gateway_port,
         token,
+        clients,
+        scheduler: scheduler.clone(),
         upstream,
         http: gateway::http_client(),
         recorder,
@@ -111,7 +118,11 @@ async fn run(cfg: Config, paths: Paths) -> Result<()> {
     tracing::info!("aether gateway listening on http://{addr}");
 
     axum::serve(listener, gateway::router(state))
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            // Refuse queued and new work so shutdown waits only for running requests.
+            scheduler.close();
+        })
         .await?;
 
     tracing::info!("shutting down");
