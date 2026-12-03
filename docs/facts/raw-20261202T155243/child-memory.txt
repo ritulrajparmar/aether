@@ -1,0 +1,66 @@
+child 95389
+  PID    RSS COMMAND
+95389  39296 /Users/ritul/Claude/Projects/aether/.engines/llama-b12774/llama-server --host 127.0.0.1 --log-colors off --metrics --port 62420 --sleep-idle-seconds 10 --alias ggml-org/Qwen3-0.6B-GGUF:Q8_0 --hf-repo ggml-org/Qwen3-0.6B-GGUF:Q8_0
+======================================================================
+llama-server [95389]: 64-bit    Footprint: 86 MB (16384 bytes per page)
+======================================================================
+
+  Dirty      Clean  Reclaimable    Regions    Category
+    ---        ---          ---        ---    ---
+  47 MB        0 B          0 B         24    Malloc Small
+  33 MB        0 B          0 B         13    Malloc Large
+1011 KB        0 B          0 B        387    __DATA
+1008 KB        0 B          0 B         10    Malloc Metadata
+ 587 KB        0 B          0 B        403    __DATA_DIRTY
+ 577 KB        0 B          0 B          1    page table
+ 544 KB        0 B          0 B        109    IOAccelerator (graphics)
+ 432 KB        0 B          0 B         38    Stack
+ 272 KB        0 B          0 B          1    Malloc Tiny
+ 224 KB        0 B          0 B         16    Untagged
+ 162 KB        0 B          0 B       1278    unused dyld shared cache area
+ 144 KB        0 B          0 B          1    Dispatch Continuations
+  64 KB        0 B          0 B          2    IOAccelerator
+  64 KB        0 B          0 B          4    IOKit
+  64 KB        0 B          0 B          4    __TPRO_CONST
+  36 KB        0 B          0 B          1    __OBJC_RW
+  33 KB        0 B          0 B        180    __AUTH
+  32 KB        0 B          0 B          1    Deferred Reclaim
+  32 KB        0 B          0 B          1    Activity Tracing
+  27 KB     176 KB          0 B        417    __DATA_CONST
+  16 KB        0 B          0 B          1    Owned physical footprint (unmapped) (graphics)
+  16 KB        0 B          0 B          1    OS Alloc Once
+    0 B    1504 KB          0 B        494    __TEXT
+    0 B        0 B          0 B          1    __CTF
+child 95391
+  PID    RSS COMMAND
+95391 5492448 /Users/ritul/Claude/Projects/aether/.engines/llama-b12774/llama-server --host 127.0.0.1 --log-colors off --metrics --port 62422 --sleep-idle-seconds 10 --alias probe --hf-repo ggml-org/Qwen3-0.6B-GGUF:Q8_0
+======================================================================
+llama-server [95391]: 64-bit    Footprint: 4824 MB (16384 bytes per page)
+======================================================================
+
+  Dirty      Clean  Reclaimable    Regions    Category
+    ---        ---          ---        ---    ---
+4491 MB        0 B          0 B         66    Untagged
+ 265 MB        0 B          0 B         18    Malloc Large
+  56 MB        0 B          0 B         28    Malloc Small
+4464 KB        0 B        96 KB        126    IOAccelerator (graphics)
+3397 KB        0 B          0 B          1    page table
+1088 KB        0 B        32 KB         10    Malloc Metadata
+1011 KB        0 B          0 B        387    __DATA
+ 688 KB        0 B          0 B         52    Stack
+ 587 KB        0 B          0 B        403    __DATA_DIRTY
+ 272 KB        0 B          0 B          1    Malloc Tiny
+ 256 KB        0 B          0 B          1    Dispatch Continuations
+ 162 KB        0 B          0 B       1278    unused dyld shared cache area
+  64 KB        0 B          0 B          2    IOAccelerator
+  64 KB        0 B          0 B          4    IOKit
+  64 KB        0 B          0 B          4    __TPRO_CONST
+  36 KB        0 B          0 B          1    __OBJC_RW
+  33 KB        0 B          0 B        180    __AUTH
+  32 KB        0 B          0 B          1    Deferred Reclaim
+  32 KB        0 B          0 B          1    Activity Tracing
+  27 KB     240 KB          0 B        417    __DATA_CONST
+  16 KB        0 B          0 B          1    Owned physical footprint (unmapped) (graphics)
+  16 KB        0 B          0 B          1    OS Alloc Once
+    0 B     606 MB          0 B         46    mapped file
+    0 B    4832 KB          0 B        494    __TEXT

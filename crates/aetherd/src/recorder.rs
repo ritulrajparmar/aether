@@ -27,9 +27,13 @@ pub struct RequestRecord {
     pub decode_tps: Option<f64>,
     pub completed: bool,
     pub warnings: Vec<String>,
+    /// Scheduling class used for this request (None when not scheduled, e.g. GET /v1/models).
+    pub priority: Option<String>,
+    /// Time spent waiting for a slot in Aether's queue.
+    pub queue_ms: Option<i64>,
 }
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 fn open(path: &Path) -> Result<Connection> {
     let c = Connection::open(path).with_context(|| format!("open {}", path.display()))?;
@@ -63,6 +67,12 @@ pub fn migrate(c: &Connection) -> Result<()> {
                 warnings TEXT NOT NULL DEFAULT '[]'
             );
             CREATE INDEX IF NOT EXISTS requests_ts ON requests(ts_ms);",
+        )?;
+    }
+    if v < 2 {
+        c.execute_batch(
+            "ALTER TABLE requests ADD COLUMN priority TEXT;
+             ALTER TABLE requests ADD COLUMN queue_ms INTEGER;",
         )?;
     }
     c.execute_batch(&format!("PRAGMA user_version={SCHEMA_VERSION}"))?;
@@ -121,7 +131,7 @@ impl Recorder {
         let mut st = c.prepare(
             "SELECT id, ts_ms, client, method, path, model, stream, status, prompt_tokens, completion_tokens,
                     cached_tokens, finish_reason, tool_calls, tool_calls_valid, ttft_ms, total_ms, decode_tps,
-                    completed, warnings
+                    completed, warnings, priority, queue_ms
              FROM requests ORDER BY id DESC LIMIT ?1",
         )?;
         let rows = st.query_map(params![limit.min(1000)], |r| {
@@ -145,6 +155,8 @@ impl Recorder {
                 "decode_tps": r.get::<_, Option<f64>>(16)?,
                 "completed": r.get::<_, bool>(17)?,
                 "warnings": serde_json::from_str::<serde_json::Value>(&r.get::<_, String>(18)?).unwrap_or_default(),
+                "priority": r.get::<_, Option<String>>(19)?,
+                "queue_ms": r.get::<_, Option<i64>>(20)?,
             }))
         })?;
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
@@ -154,8 +166,9 @@ impl Recorder {
 fn insert(c: &Connection, r: &RequestRecord) -> Result<()> {
     c.execute(
         "INSERT INTO requests(ts_ms, client, method, path, model, stream, status, prompt_tokens, completion_tokens,
-            cached_tokens, finish_reason, tool_calls, tool_calls_valid, ttft_ms, total_ms, decode_tps, completed, warnings)
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)",
+            cached_tokens, finish_reason, tool_calls, tool_calls_valid, ttft_ms, total_ms, decode_tps, completed, warnings,
+            priority, queue_ms)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)",
         params![
             r.ts_ms,
             r.client,
@@ -175,6 +188,8 @@ fn insert(c: &Connection, r: &RequestRecord) -> Result<()> {
             r.decode_tps,
             r.completed,
             serde_json::to_string(&r.warnings)?,
+            r.priority,
+            r.queue_ms,
         ],
     )?;
     Ok(())

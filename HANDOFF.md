@@ -48,7 +48,7 @@ llama.cpp and MLX are credited visibly.
 │               PID sweep, drained pipes, watch-channel state, crash backoff         │
 │  [Phase 2] presets/, conformance/, knowledge/ (+MCP)   [Phase 4] arbiter, compare  │
 └────────────────────┬──────────────────────────────────────────────────────────────┘
-                     │ 127.0.0.1:<random port> + engine API key (Unix socket once F-16 verified)
+                     │ 127.0.0.1:<random port> + engine API key (TCP kept: F-16 ok, but children are TCP anyway, F-22)
 ┌────────────────────▼───────────────┐   ┌──────────────────────────────────────────┐
 │ llama-server (router mode, pinned  │   │ optional external: oMLX / Llama App /     │
 │ official release, unmodified)      │   │ manual server via `upstream_override`     │
@@ -77,15 +77,148 @@ aether/
 ├── macos/                ← SwiftUI client (Phase 3; README only for now)
 ├── .github/workflows/ci.yml
 └── crates/aetherd/
-    ├── src/{main,lib,config,paths,auth,gateway,inspect,recorder,supervisor,logring}.rs
+    ├── src/{main,lib,agent,config,paths,presets,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
     ├── src/bin/fake_engine.rs   ← TEST FIXTURE ONLY (fake llama-server)
-    └── tests/{gateway,supervisor}.rs
+    └── tests/{gateway,supervisor,clients,priority,agent,presets}.rs
 ```
 
-## 4. Current status (end of scaffolding session)
+## 4. Current status (2026-12-03: Phase 0, Phase 1 items 1, 2, 4, 6 and 7)
 
-**Built and verified on Linux** (`cargo test` has 25 passing tests; `cargo clippy --all-targets -D warnings`
-and `cargo fmt --check` are clean):
+**Phase 0 / Gate 0: done** on the target Mac (macOS arm64, Darwin 27.2, 16 GB, Rust 1.100.1).
+Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `raw-20261202T155243/`.
+
+- Engine pinned in `engines.lock`: official llama.cpp **b12774** (= release v1.1.0), SHA-256
+  checked. Local copy unpacked in the gitignored `.engines/llama-b12774/`. Test model
+  `ggml-org/Qwen3-0.6B-GGUF:Q8_0` is in the HF cache.
+- F-01…F-16 are VERIFIED or CHANGED except F-17 (Phase 2). New facts F-04b/c and F-22…F-24.
+- `aetherd run` supervising the real router served chat (non-stream and stream), Messages,
+  `/v1/models`, a 400 context overflow and a length-cut tool call (with
+  `x-aether-warnings: tool_call_cut_by_length,invalid_tool_call_json`) through the gateway. 401
+  without a token, 403 on a forged Host. SIGTERM leaves no router or child. After `kill -9` of
+  aetherd, the restart sweeps the orphaned router **and** its child (F-23).
+- Code changes: the engine's `--cors-origins` now defaults to `http://127.0.0.1:<gateway_port>`
+  (`Config::resolved_engine`, F-07/F-22); `default-run = "aetherd"` so `cargo run -- print-args`
+  works; a real-payload inspector test; `scripts/probe.sh` uses presets and adds F-05, F-11, F-12
+  and F-14 probes. Readiness (F-09) and `api_key_mode = "file"` (F-03) were confirmed, not changed.
+- **Security gap found (F-22):** router children listen on loopback TCP **without the API key**,
+  and the router drops `api-key-file` even from presets. Local processes can bypass the engine
+  key. CORS now blocks browsers. Upstream draft: `docs/upstream/router-child-auth.md`. Document it
+  in the README threat model.
+
+**Phase 1 item 1 (per-client tokens): done** on branch `phase1-client-tokens`.
+- `clients.rs`: `clients.db` (0600, separate from the prunable recorder DB) stores name,
+  SHA-256 of the token, priority class (`interactive|agent|batch`) and creation time. Tokens are
+  `aether-c-<64 hex>`, shown once. Valid clients are cached in memory (std `RwLock`, never held
+  across `.await`).
+- Admin API (admin token only): `GET`/`POST /v1/aether/clients`, `DELETE /v1/aether/clients/{name}`.
+  Every `/v1/aether/*` route except `status` is admin-only (403 for client tokens).
+- The flight recorder's `client` column now holds the client name, or `admin`.
+- Gate tests in `tests/clients.rs` (a client can't call admin routes, a revoked token gets 401
+  even after a restart, only the hash is on disk, the name is recorded, input is validated,
+  client tokens are never forwarded). Mutation-checked. Real-engine smoke test passed.
+- Not done here: rate/concurrency limits per client (they arrive with item 2's priority classes).
+
+**Phase 1 item 2 (priority): done** on branch `phase1-priority` (stacked on `phase1-client-tokens`).
+- `scheduler.rs`: one admission gate per model; capacity = the model's slot count (default 4,
+  then read from `/slots?model=` once `/models` says the model is loaded, since the query
+  autoloads, F-25). Waiters go interactive > agent > batch, FIFO within a class.
+  `reserve_interactive` (default 1) keeps slots free of agent/batch work. One std `Mutex`, never
+  held across `.await`; permits are handed over through oneshot channels; cancelled waiters are
+  skipped. Permits are held until the response or stream ends.
+- The admin token is `interactive`; clients use their class. Scheduled paths: chat/completions,
+  completions, responses, messages, embeddings, rerank (`count_tokens`, `models` bypass).
+- 503 `queue_timeout` after `queue_timeout_secs` (default 600). On SIGTERM `Scheduler::close()`
+  refuses queued and new work (503 `shutting_down`) so shutdown waits only for running requests.
+- Recorder schema v2 adds `priority` and `queue_ms`. `/v1/aether/status` shows per-model
+  `capacity`, `discovered`, `in_use` and `waiting` per class. Config section `[scheduler]`.
+- Gate tests in `tests/priority.rs` (interactive starts within one slot turnover behind four
+  queued agents with no reserve; starts at once with a reserve; batch yields to agent; timeout;
+  shutdown). 20 runs without a flake; reversing the dispatch order fails them.
+- Real engine (`parallel = 2`): discovered 2 slots; with 5 agents queued an interactive request
+  took 0.15 s (`queue_ms` 0); SIGTERM with 5 queued exited in 2.0 s.
+- Not done: per-client rate/concurrency limits (a separate sub-step); weighting between agent and
+  batch beyond strict priority (no evidence of need yet).
+
+**Phase 1 item 6 (logs): done** on branch `phase1-logs` (stacked on `phase1-priority`).
+- `rotlog.rs`: engine stdout/stderr also go to `logs/engine.log` (0600, appended across
+  restarts), rotated by size to `engine.log.1`…`.<keep>`. Each line is
+  `<UTC RFC 3339 ms> <out|err> <line>`. Config section `[engine_log]`: `enabled` (true),
+  `max_bytes` (10 MiB, min 4096), `keep` (3, max 50). The in-memory ring is unchanged.
+- Drains never block on disk: a bounded queue (8192 lines) with `try_send` feeds one writer
+  thread. Dropped lines are counted, and a marker line records how many. A log file that can't
+  be opened is a warning; the engine still starts.
+- The router relays each child's log on its own stdout with a `[<child pid>]` prefix (F-26), so
+  model load and inference logs land in the same file.
+- Gate tests: `rotlog` unit tests (append, mode, rotation bound, `keep = 0`, oversize lines cut
+  at a char boundary, drop counting, timestamps) and two `tests/supervisor.rs` tests (fixture
+  output rotates within `keep` and size, unopenable file). Mutation-checked. Real engine:
+  `max_bytes = 4096` rotated once during a model load and chat, all files 0600.
+
+**Phase 1 item 7 (install-agent): done on macOS** on branch `phase1-install-agent` (stacked on
+`phase1-logs`).
+- `agent.rs` + CLI: `aetherd install-agent [--no-load] [--print]` and `uninstall-agent
+  [--no-unload]`. macOS writes `~/Library/LaunchAgents/io.github.ritulrajparmar.aetherd.plist`
+  (0644) and loads it into `gui/<uid>`: `RunAtLoad`, `KeepAlive{SuccessfulExit=false}` (restart
+  after a crash, not after a clean stop, F-28), `ProcessType=Adaptive`,
+  `ExitTimeOut = engine.stop_grace_secs + 30`, stdout/stderr to `~/Library/Logs/Aether/aetherd.log`.
+  `PATH` and `AETHER_HOME` from the installing shell are written into the plist, because launchd's
+  `PATH` is minimal (F-30). Values are XML-escaped.
+- Reinstall = bootout, **wait until launchd forgets the label** (bootout is async, F-29;
+  bootstrap of a loaded label fails with rc 5, F-27), write, bootstrap. Install warns when the
+  binary is a cargo `target/` output or `engine.binary` isn't on the service PATH.
+- Linux writes `~/.config/systemd/user/aetherd.service` (`Restart=on-failure`, `KillMode=mixed`,
+  `TimeoutStopSec`), then `daemon-reload` + `enable --now`. **UNVERIFIED (F-31):** only the unit
+  text is tested; it has not run on Linux.
+- Gate tests in `tests/agent.rs`: the plist is parsed by `plutil` and checked key by key; XML
+  and systemd escaping; unit contents; 0644, replace, uninstall; default paths. An `#[ignore]`d
+  real-launchd round trip (`cargo test --test agent -- --ignored`) loads a transient agent,
+  reinstalls over it and uninstalls; removing the wait-for-unload makes it fail with rc 5.
+- Real run under a transient LaunchAgent (built with `install-agent --print`): served chat;
+  `kill -9` of aetherd → launchd restarted it and it swept the old engine group (F-21); `bootout`
+  left no processes.
+- Not done: the launchd daemon log (`aetherd.log`) is not rotated (launchd doesn't rotate;
+  aetherd's own output is small, the engine's goes to the rotated `engine.log`). No
+  `agent-status` command yet (`launchctl print gui/$(id -u)/io.github.ritulrajparmar.aetherd`).
+
+**Phase 1 item 4 (presets): done** on branch `phase1-presets` (stacked on `phase1-install-agent`).
+- `presets.rs`: `[[models]]` in config.toml (`name`, exactly one of `hf_repo` / absolute `path`,
+  `ctx_size`, `parallel`, `cache_type_k`, `cache_type_v`, `flash_attn`, and `flags = { … }` for any
+  other llama-server flag by long name) → `<root>/models.ini` (0600, atomic), written at every
+  `aetherd run`. `aetherd print-presets` shows it. The first line is a "generated" header; a
+  models.ini without it is hand-written, and aetherd refuses to start rather than overwrite it.
+- A quantized cache gets `flash-attn = on` unless `flash_attn` is set; quantized V + `"off"` is a
+  config error (F-02, F-34). Booleans in `flags` become `--flag`/`--no-flag` (F-32).
+- Rejected at config load (the router would misread them or stop, F-32/F-33): names outside
+  `[A-Za-z0-9._-]{1,64}` (`:` is altered by the router), values with quotes, ` ;`/` #`, newlines
+  or edge whitespace, flags that duplicate a typed field, and reserved flags (`model`, `hf-repo`,
+  `alias`, `host`, `port`, `api-key*`, `models-*`, short aliases). `[[models]]` together with
+  `engine.models_preset` is an error. An unknown flag *name* still stops the router at startup
+  (F-33); aetherd does not keep a flag list, so the engine's last log line is the error.
+- Gate tests in `tests/presets.rs` (exact INI output, flash-attn rule, 26 rejection cases, file
+  ownership and 0600, `--models-preset` wiring). Five mutations each fail a test.
+- Real engine: an `hf_repo` model with `parallel = 2` and a local `path` with a space, quantized
+  V and `flags = { jinja = false, "--temp" = 0.2 }` both served chat through the gateway; the
+  children got `--no-jinja --temperature … --cache-type-v … --flash-attn`, and the scheduler
+  discovered 2 slots for the first.
+
+**Facts that change Phase 1 plans (§6):**
+- Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
+  model by default.
+- Item 3 (router API): `/models` has **no `memory` object** (F-10), so memory must come from
+  `phys_footprint` of children (F-15), not the router.
+- Item 4 (presets): the router downloads only via a preset `hf-repo` (F-04b). Preset keys are
+  long flag names without `--`. Quantized V cache needs `flash-attn = on` (F-02, verified
+  failure).
+- Item 5 (recorder): n_ctx comes from `/props?model=` or `/models` `meta.n_ctx`, **not**
+  `context_length` (F-11). Overflow is a 400 `exceed_context_size_error` with `n_prompt_tokens` and
+  `n_ctx`, even for streams (F-12). Captured payloads are in `docs/facts/raw-20261202T155243/`.
+
+**Still UNVERIFIED:** F-05 memory release while sleeping; F-15 cross-check against Activity
+Monitor; F-17 (Phase 2); F-18 default wired limit (needs sudo); F-20; the Linux x64 asset (hash
+recorded, not run); M-03.
+
+**Scaffold** (from the previous session; now green on macOS too: 28 tests, `cargo clippy
+--all-targets -- -D warnings` and `cargo fmt --check` clean):
 
 - Supervisor: router-mode args (no `-m`), random loopback port, API key file, process group,
   SIGTERM→grace→SIGKILL to the whole group, PID file plus sweep of a stale engine after a daemon
@@ -106,7 +239,6 @@ and `cargo fmt --check` are clean):
   forged Host, after `kill -9` of the daemon the stale engine is swept on restart, and SIGTERM
   leaves no processes.
 
-**Not yet verified:** nothing has run against a real `llama-server` or on macOS. That is Phase 0.
 
 ## 5. Ground rules (also in CLAUDE.md)
 
@@ -234,11 +366,12 @@ model re-uploads on Hugging Face.
 ## 7. Where to start (next session)
 
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
-   you change anything.
-2. If you are on the user's Mac: do **Phase 0** (run `scripts/probe.sh`, fill in FACTS.md and
-   `engines.lock`). If you are not on the target machine, do Phase 1 items 1, 2, 6 and 7, which
-   don't depend on unverified facts, and leave items 3–5 for after Phase 0.
-3. Work one sub-step per PR, writing its gate test first.
+   you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
+2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
+   Items 1, 2, 4, 6 and 7 are done (§4; item 7 is unverified on Linux, F-31). Remaining: 3
+   (router control API), then 5 (recorder signals), then the Gate 1 soak script. Add the F-22 threat-model note to README early.
+3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
+   `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
 
 ## 8. Using it today (with the fixture or a real engine)
 
@@ -252,6 +385,24 @@ cargo build --release
 TOKEN=$(cat "$HOME/Library/Application Support/Aether/token")
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/models
 curl -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:47615/v1/aether/requests?limit=5"
+# per-client tokens (admin token only); the response shows the client token once
+curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"claude-code","priority":"agent"}' http://127.0.0.1:47615/v1/aether/clients
+curl -X DELETE -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/clients/claude-code
+# engine output: <data dir>/logs/engine.log (rotated; [engine_log] max_bytes / keep in config.toml)
+tail -f "$HOME/Library/Application Support/Aether/logs/engine.log"
+# models: add [[models]] to config.toml; aetherd writes models.ini at startup
+#   [[models]]
+#   name = "qwen3-0.6b"
+#   hf_repo = "ggml-org/Qwen3-0.6B-GGUF:Q8_0"
+#   ctx_size = 8192
+#   cache_type_v = "q8_0"            # flash-attn = on is added
+#   flags = { n-gpu-layers = 99 }    # any other llama-server flag, by long name
+./target/release/aetherd print-presets
+# run as a per-user service (LaunchAgent / systemd user unit); restarts after a crash
+./target/release/aetherd install-agent --print   # show the plist/unit first
+./target/release/aetherd install-agent           # copy the binary somewhere stable first
+./target/release/aetherd uninstall-agent
 ```
 
 ## 9. Why the original Google AI handoff was replaced (errata summary)
