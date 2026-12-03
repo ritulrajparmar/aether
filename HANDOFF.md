@@ -77,12 +77,12 @@ aether/
 ├── macos/                ← SwiftUI client (Phase 3; README only for now)
 ├── .github/workflows/ci.yml
 └── crates/aetherd/
-    ├── src/{main,lib,config,paths,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
+    ├── src/{main,lib,agent,config,paths,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
     ├── src/bin/fake_engine.rs   ← TEST FIXTURE ONLY (fake llama-server)
-    └── tests/{gateway,supervisor,clients,priority}.rs
+    └── tests/{gateway,supervisor,clients,priority,agent}.rs
 ```
 
-## 4. Current status (2026-12-02: Phase 0, Phase 1 items 1, 2 and 6)
+## 4. Current status (2026-12-03: Phase 0, Phase 1 items 1, 2, 6 and 7)
 
 **Phase 0 / Gate 0: done** on the target Mac (macOS arm64, Darwin 27.2, 16 GB, Rust 1.100.1).
 Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `raw-20261202T155243/`.
@@ -153,6 +153,32 @@ Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `ra
   at a char boundary, drop counting, timestamps) and two `tests/supervisor.rs` tests (fixture
   output rotates within `keep` and size, unopenable file). Mutation-checked. Real engine:
   `max_bytes = 4096` rotated once during a model load and chat, all files 0600.
+
+**Phase 1 item 7 (install-agent): done on macOS** on branch `phase1-install-agent` (stacked on
+`phase1-logs`).
+- `agent.rs` + CLI: `aetherd install-agent [--no-load] [--print]` and `uninstall-agent
+  [--no-unload]`. macOS writes `~/Library/LaunchAgents/io.github.ritulrajparmar.aetherd.plist`
+  (0644) and loads it into `gui/<uid>`: `RunAtLoad`, `KeepAlive{SuccessfulExit=false}` (restart
+  after a crash, not after a clean stop, F-28), `ProcessType=Adaptive`,
+  `ExitTimeOut = engine.stop_grace_secs + 30`, stdout/stderr to `~/Library/Logs/Aether/aetherd.log`.
+  `PATH` and `AETHER_HOME` from the installing shell are written into the plist, because launchd's
+  `PATH` is minimal (F-30). Values are XML-escaped.
+- Reinstall = bootout, **wait until launchd forgets the label** (bootout is async, F-29;
+  bootstrap of a loaded label fails with rc 5, F-27), write, bootstrap. Install warns when the
+  binary is a cargo `target/` output or `engine.binary` isn't on the service PATH.
+- Linux writes `~/.config/systemd/user/aetherd.service` (`Restart=on-failure`, `KillMode=mixed`,
+  `TimeoutStopSec`), then `daemon-reload` + `enable --now`. **UNVERIFIED (F-31):** only the unit
+  text is tested; it has not run on Linux.
+- Gate tests in `tests/agent.rs`: the plist is parsed by `plutil` and checked key by key; XML
+  and systemd escaping; unit contents; 0644, replace, uninstall; default paths. An `#[ignore]`d
+  real-launchd round trip (`cargo test --test agent -- --ignored`) loads a transient agent,
+  reinstalls over it and uninstalls; removing the wait-for-unload makes it fail with rc 5.
+- Real run under a transient LaunchAgent (built with `install-agent --print`): served chat;
+  `kill -9` of aetherd → launchd restarted it and it swept the old engine group (F-21); `bootout`
+  left no processes.
+- Not done: the launchd daemon log (`aetherd.log`) is not rotated (launchd doesn't rotate;
+  aetherd's own output is small, the engine's goes to the rotated `engine.log`). No
+  `agent-status` command yet (`launchctl print gui/$(id -u)/io.github.ritulrajparmar.aetherd`).
 
 **Facts that change Phase 1 plans (§6):**
 - Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
@@ -321,7 +347,8 @@ model re-uploads on Hugging Face.
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
    you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
 2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
-   Items 1, 2 and 6 are done (§4). Suggested order: 7 (install-agent), then 4, 3 and 5. Add the F-22 threat-model note to README early.
+   Items 1, 2, 6 and 7 are done (§4; item 7 is unverified on Linux, F-31). Suggested order:
+   4, 3 and 5. Add the F-22 threat-model note to README early.
 3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
    `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
 
@@ -343,6 +370,10 @@ curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
 curl -X DELETE -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/clients/claude-code
 # engine output: <data dir>/logs/engine.log (rotated; [engine_log] max_bytes / keep in config.toml)
 tail -f "$HOME/Library/Application Support/Aether/logs/engine.log"
+# run as a per-user service (LaunchAgent / systemd user unit); restarts after a crash
+./target/release/aetherd install-agent --print   # show the plist/unit first
+./target/release/aetherd install-agent           # copy the binary somewhere stable first
+./target/release/aetherd uninstall-agent
 ```
 
 ## 9. Why the original Google AI handoff was replaced (errata summary)

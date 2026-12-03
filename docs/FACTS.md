@@ -47,8 +47,18 @@ session; their results are quoted in the row.
 | F-18 | `sysctl iogpu.wired_limit_mb` reads `0` by default (= system default limit) on this 16 GB Mac. The "~75% of RAM" default and changing it until reboot are not tested (needs sudo) | UNVERIFIED (value 0 observed) | `macos-memory.txt` |
 | F-19 | Since Sequoia, unsigned/un-notarized apps cannot be opened via Control-click; Developer ID + notarization required | VERIFIED (source) | https://developer.apple.com/news/?id=saqachfa |
 | F-20 | `SMAppService.agent(plistName:)` is the supported way to register a bundled LaunchAgent (macOS 13+) | UNVERIFIED | Apple docs |
-| F-21 | macOS has no `PR_SET_PDEATHSIG`: a `kill -9`'d aetherd leaves the engine running until the next aetherd start sweeps it (launchd `KeepAlive` restarts aetherd promptly) | VERIFIED (test + real engine) | `tests/supervisor.rs::sweeps_stale_engine_left_by_crashed_daemon`; F-23 |
+| F-21 | macOS has no `PR_SET_PDEATHSIG`: a `kill -9`'d aetherd leaves the engine running until the next aetherd start sweeps it (launchd `KeepAlive` restarts aetherd promptly) | VERIFIED (test + real engine + launchd) | `tests/supervisor.rs::sweeps_stale_engine_left_by_crashed_daemon`; F-23. Under a LaunchAgent (2026-12-03): `kill -9` of aetherd → launchd restarted it within ~4 s and it swept the old engine group |
 | F-24 | The official b12774 `macos-arm64` tarball runs unmodified from a user folder: binaries are ad-hoc/linker-signed (not Developer ID), carry `com.apple.provenance` when fetched with curl, and Gatekeeper did not block them | VERIFIED | `codesign -dv`, `xattr -l`. Distribution still needs our own signing (Phase 5) |
+| F-27 | `launchctl bootstrap gui/<uid> <plist>` loads a LaunchAgent from any path (rc 0); it fails with rc 5 (`Input/output error`) if the label is already loaded, so reinstall must `bootout` first. `launchctl bootout gui/<uid>/<label>` returns rc 3 when not loaded; `launchctl print gui/<uid>/<label>` returns rc 113 when not loaded | VERIFIED | manual probe agent, macOS 27.2.1, 2026-12-03 |
+| F-28 | `KeepAlive = {SuccessfulExit = false}`: after `kill -9` launchd restarts the job (runs 1→2); after SIGTERM with exit 0 it stays `not running` (last exit code 0). `ProcessType = Adaptive` and `RunAtLoad` are accepted | VERIFIED | same probe |
+| F-29 | `bootout` sends SIGTERM and **returns immediately** (0 s), then SIGKILLs the job after `ExitTimeOut` seconds (a 4 s TERM handler was killed at `ExitTimeOut = 2`). So `ExitTimeOut` must cover aetherd's graceful stop, and a reinstall must wait until `print` reports the label gone before `bootstrap` | VERIFIED | same probe |
+| F-30 | A LaunchAgent's `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`; a bare `llama-server` would not be found unless the plist sets `PATH` or `engine.binary` is absolute. `EnvironmentVariables` values with XML-escaped `&amp;` arrive unescaped | VERIFIED | same probe |
+
+## Linux
+
+| ID | Fact | Status | Source / how to verify |
+|----|------|--------|------------------------|
+| F-31 | systemd user unit for aetherd: `Type=exec`, `Restart=on-failure`, `KillMode=mixed` (SIGTERM to aetherd only, so it stops its own engine group; SIGKILL to leftovers after it exits or at `TimeoutStopSec`), `systemctl --user enable --now`. `%` and `\` must be escaped in quoted `ExecStart`/`Environment` values, `$` in `ExecStart`. User services stop at logout unless lingering is enabled (`loginctl enable-linger`) | UNVERIFIED (systemd.service(5)/systemd.kill(5) from memory; not run: no Linux host) | run `aetherd install-agent` on Ubuntu; `systemctl --user status aetherd` |
 
 ## Crates (crates.io, 2026-12-02)
 
@@ -60,6 +70,7 @@ session; their results are quoted in the row.
 | C-04 | zerocopy 0.8: `AsBytes` renamed `IntoBytes` (Phase 2) | VERIFIED (source) | crates.io / zerocopy #251 |
 | C-05 | sqlite-vec 0.1.9 is brute-force KNN only, pre-v1; register via `sqlite3_auto_extension` **before** any `Connection::open` | VERIFIED (source) | asg017/sqlite-vec README |
 | C-06 | sha2 0.11.3: `Sha256::digest(bytes)` (trait `Digest`), output copied into `[u8; 32]` | VERIFIED | crates.io 2026-12-02; builds; FIPS 180-2 vector test `clients::tests::hash_is_sha256` |
+| C-07 | nix 0.32 `unistd::getuid()` needs the `user` feature | VERIFIED | `nix-0.32.0/src/unistd.rs` (feature-gated module); builds |
 
 ## Models (Phase 2)
 
