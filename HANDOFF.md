@@ -77,12 +77,12 @@ aether/
 ├── macos/                ← SwiftUI client (Phase 3; README only for now)
 ├── .github/workflows/ci.yml
 └── crates/aetherd/
-    ├── src/{main,lib,config,paths,auth,gateway,inspect,recorder,supervisor,logring}.rs
+    ├── src/{main,lib,config,paths,auth,clients,scheduler,gateway,inspect,recorder,supervisor,logring,rotlog}.rs
     ├── src/bin/fake_engine.rs   ← TEST FIXTURE ONLY (fake llama-server)
-    └── tests/{gateway,supervisor}.rs
+    └── tests/{gateway,supervisor,clients,priority}.rs
 ```
 
-## 4. Current status (end of Phase 0 session, 2026-12-02)
+## 4. Current status (2026-12-02: Phase 0, Phase 1 items 1, 2 and 6)
 
 **Phase 0 / Gate 0: done** on the target Mac (macOS arm64, Darwin 27.2, 16 GB, Rust 1.100.1).
 Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `raw-20261202T155243/`.
@@ -138,6 +138,21 @@ Details and evidence: `docs/FACTS.md`, `docs/facts/raw-20261202T155033/` and `ra
   took 0.15 s (`queue_ms` 0); SIGTERM with 5 queued exited in 2.0 s.
 - Not done: per-client rate/concurrency limits (a separate sub-step); weighting between agent and
   batch beyond strict priority (no evidence of need yet).
+
+**Phase 1 item 6 (logs): done** on branch `phase1-logs` (stacked on `phase1-priority`).
+- `rotlog.rs`: engine stdout/stderr also go to `logs/engine.log` (0600, appended across
+  restarts), rotated by size to `engine.log.1`…`.<keep>`. Each line is
+  `<UTC RFC 3339 ms> <out|err> <line>`. Config section `[engine_log]`: `enabled` (true),
+  `max_bytes` (10 MiB, min 4096), `keep` (3, max 50). The in-memory ring is unchanged.
+- Drains never block on disk: a bounded queue (8192 lines) with `try_send` feeds one writer
+  thread. Dropped lines are counted, and a marker line records how many. A log file that can't
+  be opened is a warning; the engine still starts.
+- The router relays each child's log on its own stdout with a `[<child pid>]` prefix (F-26), so
+  model load and inference logs land in the same file.
+- Gate tests: `rotlog` unit tests (append, mode, rotation bound, `keep = 0`, oversize lines cut
+  at a char boundary, drop counting, timestamps) and two `tests/supervisor.rs` tests (fixture
+  output rotates within `keep` and size, unopenable file). Mutation-checked. Real engine:
+  `max_bytes = 4096` rotated once during a model load and chat, all files 0600.
 
 **Facts that change Phase 1 plans (§6):**
 - Item 2 (priority): `/slots` and `/metrics` need `?model=<id>` in router mode; 4 slots per
@@ -306,8 +321,7 @@ model re-uploads on Hugging Face.
 1. `cargo test && cargo clippy --all-targets -- -D warnings`. Everything must be green before
    you change anything. (On the Mac, Rust is in `~/.cargo/bin`; run `. "$HOME/.cargo/env"` first.)
 2. Phase 0 is done (§4). Start **Phase 1**, using the "Facts that change Phase 1 plans" in §4.
-   Items 1 and 2 are done (§4). Suggested order: 6 (logs), 7 (install-agent), then 4, 3
-   and 5. Add the F-22 threat-model note to README early.
+   Items 1, 2 and 6 are done (§4). Suggested order: 7 (install-agent), then 4, 3 and 5. Add the F-22 threat-model note to README early.
 3. Work one sub-step per PR, writing its gate test first. Real-engine runs: point
    `engine.binary` at `.engines/llama-b12774/llama-server` and put presets in `models.ini`.
 
@@ -327,6 +341,8 @@ curl -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:47615/v1/aether/request
 curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"claude-code","priority":"agent"}' http://127.0.0.1:47615/v1/aether/clients
 curl -X DELETE -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47615/v1/aether/clients/claude-code
+# engine output: <data dir>/logs/engine.log (rotated; [engine_log] max_bytes / keep in config.toml)
+tail -f "$HOME/Library/Application Support/Aether/logs/engine.log"
 ```
 
 ## 9. Why the original Google AI handoff was replaced (errata summary)

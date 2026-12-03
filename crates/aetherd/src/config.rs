@@ -26,6 +26,7 @@ pub struct Config {
     pub engine: EngineConfig,
     pub recorder: RecorderConfig,
     pub scheduler: SchedulerSection,
+    pub engine_log: crate::rotlog::LogFileConfig,
 }
 
 impl Default for Config {
@@ -37,6 +38,7 @@ impl Default for Config {
             engine: EngineConfig::default(),
             recorder: RecorderConfig::default(),
             scheduler: SchedulerSection::default(),
+            engine_log: crate::rotlog::LogFileConfig::default(),
         }
     }
 }
@@ -193,6 +195,7 @@ impl Config {
         {
             anyhow::bail!("upstream_override must be a loopback http URL, got {u}");
         }
+        self.engine_log.validate()?;
         Ok(())
     }
 }

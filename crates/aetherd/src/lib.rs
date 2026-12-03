@@ -15,5 +15,6 @@ pub mod inspect;
 pub mod logring;
 pub mod paths;
 pub mod recorder;
+pub mod rotlog;
 pub mod scheduler;
 pub mod supervisor;

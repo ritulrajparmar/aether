@@ -86,7 +86,7 @@ async fn run(cfg: Config, paths: Paths) -> Result<()> {
             None,
         ),
         None => {
-            let h = supervisor::spawn(cfg.resolved_engine(), paths.clone())?;
+            let h = supervisor::spawn_with_logs(cfg.resolved_engine(), paths.clone(), cfg.engine_log.clone())?;
             (
                 Upstream::Supervised {
                     state: h.state.clone(),

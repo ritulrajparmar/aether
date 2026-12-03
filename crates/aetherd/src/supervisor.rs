@@ -12,6 +12,7 @@
 use crate::config::{ApiKeyMode, EngineConfig};
 use crate::logring::LogRing;
 use crate::paths::Paths;
+use crate::rotlog::{LogFile, LogFileConfig};
 use anyhow::{Context, Result};
 use nix::sys::signal::{Signal, kill, killpg};
 use nix::unistd::Pid;
@@ -85,26 +86,42 @@ impl SupervisorHandle {
     }
 }
 
+/// `spawn_with_logs` with the default `[engine_log]` settings.
 pub fn spawn(cfg: EngineConfig, paths: Paths) -> Result<SupervisorHandle> {
+    spawn_with_logs(cfg, paths, LogFileConfig::default())
+}
+
+/// Start supervising. Engine output always goes to the in-memory ring and, when enabled, to the
+/// rotating `logs/engine.log`. A log file that can't be opened is a warning, not an error.
+pub fn spawn_with_logs(cfg: EngineConfig, paths: Paths, log_cfg: LogFileConfig) -> Result<SupervisorHandle> {
     paths.ensure()?;
+    let file = if log_cfg.enabled {
+        let p = paths.logs_dir.join("engine.log");
+        match LogFile::start(p.clone(), &log_cfg) {
+            Ok(f) => Some(f),
+            Err(e) => {
+                tracing::warn!("engine log file {} disabled: {e}", p.display());
+                None
+            }
+        }
+    } else {
+        None
+    };
     let api_key = crate::auth::random_hex(32)?;
     crate::paths::write_private(&paths.engine_key, api_key.as_bytes())?;
     sweep_stale(&paths.engine_pid, &cfg.binary);
 
     let (state_tx, state_rx) = watch::channel(EngineState::Stopped);
     let (shutdown_tx, shutdown_rx) = mpsc::channel(1);
-    let logs = LogRing::new(5000);
-    let task = tokio::spawn(monitor(
-        cfg,
-        paths,
-        api_key.clone(),
-        state_tx,
-        shutdown_rx,
-        logs.clone(),
-    ));
+    let logs = EngineLogs {
+        ring: LogRing::new(5000),
+        file,
+    };
+    let ring = logs.ring.clone();
+    let task = tokio::spawn(monitor(cfg, paths, api_key.clone(), state_tx, shutdown_rx, logs));
     Ok(SupervisorHandle {
         state: state_rx,
-        logs,
+        logs: ring,
         api_key,
         shutdown_tx,
         task,
@@ -117,7 +134,7 @@ async fn monitor(
     api_key: String,
     state_tx: watch::Sender<EngineState>,
     mut shutdown_rx: mpsc::Receiver<()>,
-    logs: LogRing,
+    logs: EngineLogs,
 ) {
     let http = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(2))
@@ -155,7 +172,7 @@ async fn monitor(
                 // Reap the rest of the group (router children) before restarting.
                 let _ = killpg(Pid::from_raw(pid as i32), Signal::SIGKILL);
                 let _ = std::fs::remove_file(&paths.engine_pid);
-                let tail = logs.tail(5).join(" | ");
+                let tail = logs.ring.tail(5).join(" | ");
                 let reason = format!("llama-server exited: {status:?}; last log: {tail}");
                 tracing::error!("{reason}");
                 state_tx.send_replace(EngineState::Failed { reason, attempt });
@@ -195,7 +212,7 @@ fn pick_free_port() -> Result<u16> {
     Ok(l.local_addr()?.port())
 }
 
-fn launch(cfg: &EngineConfig, paths: &Paths, api_key: &str, logs: &LogRing) -> Result<(Child, u32, String)> {
+fn launch(cfg: &EngineConfig, paths: &Paths, api_key: &str, logs: &EngineLogs) -> Result<(Child, u32, String)> {
     let port = pick_free_port()?;
     let args = build_args(cfg, port, &paths.engine_key, api_key, &paths.default_preset);
     tracing::info!(binary = %cfg.binary.display(), ?args, "starting llama-server");
@@ -218,9 +235,16 @@ fn launch(cfg: &EngineConfig, paths: &Paths, api_key: &str, logs: &LogRing) -> R
     Ok((child, pid, format!("http://127.0.0.1:{port}")))
 }
 
+/// Where drained engine output goes.
+#[derive(Clone)]
+struct EngineLogs {
+    ring: LogRing,
+    file: Option<LogFile>,
+}
+
 /// Read lines as raw bytes so invalid UTF-8 never stops the drain (a stopped drain fills the
 /// ~64 KiB pipe buffer and freezes llama-server).
-async fn drain<R: AsyncRead + Unpin>(r: R, logs: LogRing, stream: &'static str) {
+async fn drain<R: AsyncRead + Unpin>(r: R, logs: EngineLogs, stream: &'static str) {
     let mut reader = BufReader::new(r);
     let mut buf = Vec::with_capacity(1024);
     loop {
@@ -230,7 +254,10 @@ async fn drain<R: AsyncRead + Unpin>(r: R, logs: LogRing, stream: &'static str) 
             Ok(_) => {
                 let line = String::from_utf8_lossy(&buf).trim_end().to_string();
                 tracing::debug!(target: "engine", stream, "{line}");
-                logs.push(line);
+                if let Some(f) = &logs.file {
+                    f.send(stream, &line); // never blocks
+                }
+                logs.ring.push(line);
             }
         }
     }
