@@ -1,0 +1,24 @@
+PRESENT  --port :: --port PORT port to listen (default: 9931)
+PRESENT  --host :: --host HOST IP addresses to listen on, comma-separated, or UNIX socket paths
+PRESENT  -fa :: -fa, --flash-attn [on|off|auto] set Flash Attention use ('on', 'off', or 'auto', default: 'auto')
+PRESENT  --flash-attn :: -fa, --flash-attn [on|off|auto] set Flash Attention use ('on', 'off', or 'auto', default: 'auto')
+PRESENT  --cache-type-k :: -ctk, --cache-type-k TYPE KV cache data type for K
+PRESENT  --cache-type-v :: -ctv, --cache-type-v TYPE KV cache data type for V
+PRESENT  -ctv :: -ctv, --cache-type-v TYPE KV cache data type for V
+PRESENT  --api-key :: --api-key KEY API key to use for authentication, multiple keys can be provided as a
+PRESENT  --api-key-file :: --api-key-file FNAME path to file containing API keys, one per line; lines starting with a
+PRESENT  --cors-origins :: --cors-origins ORIGINS comma-separated list of allowed origins for CORS (default: *)
+PRESENT  --metrics :: --metrics enable prometheus compatible metrics endpoint (default: disabled)
+PRESENT  --models-dir :: --models-dir PATH directory containing models for the router server (default: disabled)
+PRESENT  --models-preset :: --models-preset PATH path to INI file containing model presets for the router server
+PRESENT  --models-max :: --models-max N for router server, maximum number of models to load simultaneously
+PRESENT  --models-memory-margin :: --models-memory-margin N for router server, MiB of device memory to keep free per device,
+PRESENT  --sleep-idle-seconds :: --sleep-idle-seconds SECONDS number of seconds of idleness after which the server will sleep
+PRESENT  --load-mode :: -lm, --load-mode MODE model loading mode (default: auto)
+PRESENT  --spec-type :: --spec-type none,draft-simple,draft-eagle3,draft-mtp,draft-dflash,draft-dspark,draft-dflash2,draft-lilicorr,ngram-simple,ngram-map-k,ngram-map-k4v,ngram-mod,ngram-cache
+PRESENT  --draft :: --draft, --draft-n, --draft-max N the argument has been removed. use --spec-draft-n-max or
+PRESENT  --cache-ram :: -cram, --cache-ram N set the maximum cache size in MiB (default: 8192, 0 for decision
+PRESENT  --fit :: -fit, --fit [on|off] whether to adjust unset arguments to fit in device memory ('on' or
+PRESENT  --jinja :: --jinja, --no-jinja whether to use jinja template engine for chat (default: enabled)
+PRESENT  --rerank :: --rerank, --reranking enable reranking endpoint on server (default: disabled)
+PRESENT  --pooling :: --pooling {none,mean,cls,last,rank} pooling type for embeddings, use model default if unspecified

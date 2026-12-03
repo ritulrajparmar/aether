@@ -1,0 +1,11 @@
+$ curl -H Authorization: Bearer probe-cc44d036366a5b66206ffd1a8e812ae8 -H Content-Type: application/json --data-binary @/Users/ritul/Claude/Projects/aether/docs/facts/raw-20261202T155243/overflow-body.json http://127.0.0.1:62409/v1/chat/completions
+HTTP/1.1 400 Bad Request
+Server: llama.cpp
+Access-Control-Allow-Origin: 
+Connection: close
+X-Accel-Buffering: no
+Content-Type: application/json; charset=utf-8
+Connection: close
+Transfer-Encoding: chunked
+
+{"error":{"code":400,"message":"request (3009 tokens) exceeds the available context size (1024 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":3009,"n_ctx":1024}}

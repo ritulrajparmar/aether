@@ -7,11 +7,15 @@
 #[cfg(not(unix))]
 compile_error!("aetherd targets macOS and Linux only");
 
+pub mod agent;
 pub mod auth;
+pub mod clients;
 pub mod config;
 pub mod gateway;
 pub mod inspect;
 pub mod logring;
 pub mod paths;
 pub mod recorder;
+pub mod rotlog;
+pub mod scheduler;
 pub mod supervisor;

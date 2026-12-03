@@ -1,0 +1,11 @@
+$ curl -H Authorization: Bearer probe-cc44d036366a5b66206ffd1a8e812ae8 -H Content-Type: application/json -d {"model":"probe","max_tokens":4,"messages":[{"role":"user","content":"hi"}]} http://127.0.0.1:62409/v1/chat/completions
+HTTP/1.1 200 OK
+Server: llama.cpp
+Access-Control-Allow-Origin: 
+Connection: close
+X-Accel-Buffering: no
+Content-Type: application/json; charset=utf-8
+Keep-Alive: timeout=5, max=100
+Transfer-Encoding: chunked
+
+{"choices":[{"finish_reason":"length","index":0,"message":{"role":"assistant","content":"","reasoning_content":"Okay,"}}],"created":1796226815,"model":"probe","system_fingerprint":"b12774-171527522","object":"chat.completion","usage":{"completion_tokens":4,"prompt_tokens":9,"total_tokens":13,"prompt_tokens_details":{"cached_tokens":0}},"id":"chatcmpl-HOWE0ZNuue6uYkgul2c9gjyDAsNtG6Lm","timings":{"cache_n":0,"prompt_n":9,"prompt_ms":56.168,"prompt_per_token_ms":6.240888888888889,"prompt_per_second":160.2335849594075,"predicted_n":4,"predicted_ms":29.164,"predicted_per_token_ms":9.721333333333334,"predicted_per_second":102.86654779865589}}

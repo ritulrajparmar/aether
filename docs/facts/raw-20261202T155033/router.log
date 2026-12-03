@@ -1,0 +1,8 @@
+0.00.000.752 I srv  llama_server: initializing ...
+0.07.087.066 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.07.087.072 I srv  server_run_r: starting server in router mode. models will be automatically loaded on-demand
+0.07.089.290 I srv    operator(): Available models (0):
+0.07.089.294 I srv    operator():   no models found on the system (visit https://llama.app/models for suggestions)
+0.07.089.458 W srv  server_setup: security: router mode enabled - do not expose to untrusted environments
+0.07.090.891 I srv  server_on_li: listening on http://127.0.0.1:62327
+0.10.877.460 I srv    operator(): operator(): cleaning up before exit...

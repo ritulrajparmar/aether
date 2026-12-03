@@ -1,0 +1,11 @@
+$ curl -H Authorization: Bearer probe-cc44d036366a5b66206ffd1a8e812ae8 -H Content-Type: application/json --data-binary @/Users/ritul/Claude/Projects/aether/docs/facts/raw-20261202T155243/near-limit-body.json http://127.0.0.1:62409/v1/chat/completions
+HTTP/1.1 200 OK
+Server: llama.cpp
+Access-Control-Allow-Origin: 
+Connection: close
+X-Accel-Buffering: no
+Content-Type: application/json; charset=utf-8
+Keep-Alive: timeout=5, max=100
+Transfer-Encoding: chunked
+
+{"choices":[{"finish_reason":"length","index":0,"message":{"role":"assistant","content":"","reasoning_content":"Okay, let's see. The user provided a long string of \"The quick brown fox.\" repeated multiple times. They want me to analyze or process this. First, I need to check if there's any specific task they want me to do here. The original query is about processing a long string of repeated phrases. \n\nLooking at the input, it's just a sequence of the same phrase. The user might be testing if I can detect patterns, maybe in a programming context, or perhaps they want to understand the repetition. Since the string is identical, it"}}],"created":1796226795,"model":"probe-small","system_fingerprint":"b12774-171527522","object":"chat.completion","usage":{"completion_tokens":115,"prompt_tokens":909,"total_tokens":1024,"prompt_tokens_details":{"cached_tokens":0}},"id":"chatcmpl-5ZEZM4HYyK3cZRX1iDJzPT0jLSVnsGZb","timings":{"cache_n":0,"prompt_n":909,"prompt_ms":605.781,"prompt_per_token_ms":0.6664257425742574,"prompt_per_second":1500.5422751786537,"predicted_n":115,"predicted_ms":1078.912,"predicted_per_token_ms":9.464140350877193,"predicted_per_second":105.66200023727606}}

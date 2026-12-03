@@ -1,0 +1,9 @@
+$ curl -H Authorization: Bearer probe-cc44d036366a5b66206ffd1a8e812ae8 -H Content-Type: application/json -d {"model":"probe"} http://127.0.0.1:62409/models/load
+HTTP/1.1 200 OK
+Server: llama.cpp
+Access-Control-Allow-Origin: 
+Content-Type: application/json; charset=utf-8
+Keep-Alive: timeout=5, max=100
+Content-Length: 16
+
+{"success":true}
