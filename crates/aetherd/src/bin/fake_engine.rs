@@ -2,6 +2,10 @@
 //! Accepts (and ignores) llama-server flags, serves `GET /health` -> 200 on --host/--port,
 //! and spawns a grandchild `sleep` so tests can verify whole-process-group cleanup.
 //!
+//! `POST /v1/chat/completions` answers with a small OpenAI-shaped completion (with
+//! `"stream": true`, five SSE chunks 50 ms apart, so clients can abort mid-stream); used by
+//! `scripts/soak.sh`. Each connection is served on its own thread.
+//!
 //! Extra flags (passed via `engine.extra_args` in tests):
 //!   --fake-gc-pidfile <path>  write the grandchild pid there
 //!   --fake-ignore-sigterm     ignore SIGTERM (tests SIGKILL escalation)
@@ -49,10 +53,76 @@ fn main() {
     let l = TcpListener::bind(format!("{host}:{port}")).expect("bind");
     eprintln!("listening on {host}:{port}");
     for s in l.incoming() {
-        let Ok(mut s) = s else { continue };
-        let mut buf = [0u8; 4096];
-        let _ = s.read(&mut buf);
+        let Ok(s) = s else { continue };
+        std::thread::spawn(move || serve(s));
+    }
+}
+
+/// Read one request (headers + `content-length` body) and answer it; `connection: close`.
+fn serve(mut s: std::net::TcpStream) {
+    let mut req = Vec::new();
+    let mut buf = [0u8; 8192];
+    let head_end = loop {
+        match s.read(&mut buf) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => req.extend_from_slice(&buf[..n]),
+        }
+        if let Some(i) = req.windows(4).position(|w| w == b"\r\n\r\n") {
+            break i + 4;
+        }
+        if req.len() > 1 << 20 {
+            return;
+        }
+    };
+    let head = String::from_utf8_lossy(&req[..head_end]).to_ascii_lowercase();
+    let len: usize = head
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length:"))
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(0);
+    while req.len() < head_end + len {
+        match s.read(&mut buf) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => req.extend_from_slice(&buf[..n]),
+        }
+    }
+    let body = String::from_utf8_lossy(&req[head_end..]);
+    if !head.starts_with("post /v1/chat/completions ") {
         let body = "{\"status\":\"ok\"}";
+        let _ = write!(
+            s,
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        return;
+    }
+    let usage = "{\"prompt_tokens\":12,\"completion_tokens\":5,\"total_tokens\":17}";
+    if body.contains("\"stream\":true") {
+        if write!(
+            s,
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n"
+        )
+        .is_err()
+        {
+            return;
+        }
+        for n in 0..5 {
+            let ev = format!(
+                "data: {{\"id\":\"f\",\"object\":\"chat.completion.chunk\",\"model\":\"fake\",\"choices\":[{{\"index\":0,\"delta\":{{\"content\":\"t{n} \"}},\"finish_reason\":null}}]}}\n\n"
+            );
+            if s.write_all(ev.as_bytes()).is_err() {
+                return; // client went away
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let _ = write!(
+            s,
+            "data: {{\"id\":\"f\",\"object\":\"chat.completion.chunk\",\"model\":\"fake\",\"choices\":[{{\"index\":0,\"delta\":{{}},\"finish_reason\":\"stop\"}}],\"usage\":{usage}}}\n\ndata: [DONE]\n\n"
+        );
+    } else {
+        let body = format!(
+            "{{\"id\":\"f\",\"object\":\"chat.completion\",\"model\":\"fake\",\"choices\":[{{\"index\":0,\"message\":{{\"role\":\"assistant\",\"content\":\"ok\"}},\"finish_reason\":\"stop\"}}],\"usage\":{usage}}}"
+        );
         let _ = write!(
             s,
             "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",

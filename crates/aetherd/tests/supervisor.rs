@@ -144,3 +144,70 @@ fn sweep_never_kills_unrelated_process() {
     unrelated.kill().unwrap();
     unrelated.wait().unwrap();
 }
+
+/// Phase 1 item 6: engine output also goes to a rotating file, logs/engine.log (0600).
+#[tokio::test]
+async fn engine_output_goes_to_rotating_log_file() {
+    use aetherd::rotlog::LogFileConfig;
+    let d = tempfile::tempdir().unwrap();
+    let paths = Paths::from_root(d.path());
+    // Small files so the fake engine's ~150 KiB of output must rotate.
+    let logcfg = LogFileConfig {
+        enabled: true,
+        max_bytes: 32 * 1024,
+        keep: 2,
+    };
+    let h = supervisor::spawn_with_logs(cfg(5), paths.clone(), logcfg).unwrap();
+    wait_ready(&h).await;
+    let log = paths.logs_dir.join("engine.log");
+    let mut text = String::new();
+    for _ in 0..200 {
+        text = std::fs::read_to_string(&log).unwrap_or_default();
+        if text.contains("listening on") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let ring = h.logs.tail(5000);
+    h.shutdown().await;
+
+    assert!(
+        ring.iter().any(|l| l.contains("listening on")),
+        "the ring still gets every line"
+    );
+    assert!(
+        text.contains("listening on"),
+        "latest output is in engine.log: {text:.300}"
+    );
+    let line = text.lines().find(|l| l.contains("listening on")).unwrap();
+    // "<RFC 3339 UTC> err <line>"
+    let (ts, rest) = line.split_once(' ').unwrap();
+    assert!(
+        ts.len() == 24 && ts.ends_with('Z') && ts.as_bytes()[10] == b'T',
+        "{line}"
+    );
+    assert!(rest.starts_with("err "), "{line}");
+
+    assert!(paths.logs_dir.join("engine.log.1").exists(), "rotated");
+    assert!(paths.logs_dir.join("engine.log.2").exists(), "rotated twice");
+    assert!(!paths.logs_dir.join("engine.log.3").exists(), "keep = 2 is honoured");
+    for f in ["engine.log", "engine.log.1", "engine.log.2"] {
+        let m = std::fs::metadata(paths.logs_dir.join(f)).unwrap();
+        assert!(m.len() <= 32 * 1024, "{f} is {} bytes", m.len());
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(m.permissions().mode() & 0o777, 0o600, "{f}");
+    }
+}
+
+/// An unopenable log file is a warning: the engine still starts and the ring still fills.
+#[tokio::test]
+async fn unwritable_engine_log_does_not_stop_the_engine() {
+    let d = tempfile::tempdir().unwrap();
+    let paths = Paths::from_root(d.path());
+    paths.ensure().unwrap();
+    std::fs::create_dir(paths.logs_dir.join("engine.log")).unwrap(); // a dir: open fails
+    let h = supervisor::spawn_with_logs(cfg(5), paths, Default::default()).unwrap();
+    wait_ready(&h).await;
+    assert!(h.logs.tail(5000).len() > 1000);
+    h.shutdown().await;
+}

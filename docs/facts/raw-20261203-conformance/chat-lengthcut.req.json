@@ -1,0 +1,39 @@
+{
+ "model": "m",
+ "stream": true,
+ "stream_options": {
+  "include_usage": true
+ },
+ "tools": [
+  {
+   "type": "function",
+   "function": {
+    "name": "read_file",
+    "description": "Read a file.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   }
+  }
+ ],
+ "tool_choice": "auto",
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are a coding agent. Use tools."
+  },
+  {
+   "role": "user",
+   "content": "Read /etc/hosts with read_file."
+  }
+ ],
+ "max_tokens": 40
+}

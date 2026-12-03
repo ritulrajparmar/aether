@@ -1,0 +1,129 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_7piLx95paQwpfcY6wL7JSSbamBM19FnU","object":"response","status":"in_progress"}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_7piLx95paQwpfcY6wL7JSSbamBM19FnU","object":"response","status":"in_progress"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj","summary":[],"type":"reasoning","content":[],"encrypted_content":"","status":"in_progress"}}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"Okay","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":",","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" user","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" wants","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" list","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" files","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" in","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" /","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"tmp","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" using","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" shell","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Let","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" me","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" think","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" The","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" available","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" is","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" shell","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" function","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" The","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" parameters","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" required","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" are","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" command","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" and","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" work","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"dir","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Since","item_id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj"}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj","summary":[],"type":"reasoning","content":[{"text":"Okay, the user wants to list files in /tmp using the shell tool. Let me think. The available tool is the shell function. The parameters required are command and workdir. Since","type":"reasoning_text"}],"encrypted_content":""}}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_7piLx95paQwpfcY6wL7JSSbamBM19FnU","object":"response","created_at":1796272462,"status":"completed","model":"m","output":[{"id":"rs_47SsrWHj7zsz74FTHL0GM1tnG9L73tpj","summary":[],"type":"reasoning","content":[{"text":"Okay, the user wants to list files in /tmp using the shell tool. Let me think. The available tool is the shell function. The parameters required are command and workdir. Since","type":"reasoning_text"}],"encrypted_content":""}],"usage":{"input_tokens":192,"output_tokens":40,"total_tokens":232,"input_tokens_details":{"cached_tokens":191}}},"timings":{"cache_n":191,"prompt_n":1,"prompt_ms":9.617,"prompt_per_token_ms":9.617,"prompt_per_second":103.98253093480294,"predicted_n":40,"predicted_ms":321.502,"predicted_per_token_ms":8.243641025641026,"predicted_per_second":121.30562173796741}}
+

@@ -19,3 +19,5 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      # Gate 1 soak, short form against the fixture engine (the 24 h run is manual: HANDOFF §8).
+      - run: scripts/soak.sh --duration 2m --interval 5s

@@ -1,0 +1,435 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_FNKWt3LeAgSQE9X8yDYKKWl2F7BTc1fC","object":"response","status":"in_progress"}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_FNKWt3LeAgSQE9X8yDYKKWl2F7BTc1fC","object":"response","status":"in_progress"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm","summary":[],"type":"reasoning","content":[],"encrypted_content":"","status":"in_progress"}}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"Okay","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":",","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" user","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" asked","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" list","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" files","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" in","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" /","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"tmp","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" using","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" shell","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" I","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" called","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" shell","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" function","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" with","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" command","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" \"","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"ls","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" /","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"tmp","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" and","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" got","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" output","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" showing","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" two","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" files","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":":","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" a","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".txt","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" and","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" b","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".txt","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Now","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" I","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" need","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" present","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" this","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" information","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" clearly","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" user","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Let","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" me","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" check","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" if","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" there","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"'s","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" any","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" additional","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" info","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" needed","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" or","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" if","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" answer","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" is","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" sufficient","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Since","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" output","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" is","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" two","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" files","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":",","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" I","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" should","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" state","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" them","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" in","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" a","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" friendly","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" manner","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Make","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" sure","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" mention","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" working","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" directory","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" as","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" /","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"tmp","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":",","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" which","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" is","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" part","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" of","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" shell","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" command","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Alright","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":",","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" that","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" should","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" cover","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" it","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".\n","item_id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm"}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":1,"item":{"content":[],"id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","role":"assistant","status":"in_progress","type":"message"}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"part":{"type":"output_text","text":""}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":"The"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":" files"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":" in"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":" the"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":" `/"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":"tmp"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":"`"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":" directory"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":" are"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":":\n"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":"-"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":" `"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":"a"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":".txt"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":"`\n"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":"-"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":" `"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":"b"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":".txt"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"delta":"`"}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm","summary":[],"type":"reasoning","content":[{"text":"Okay, the user asked to list the files in /tmp using the shell tool. I called the shell function with the command \"ls /tmp\" and got the output showing two files: a.txt and b.txt. Now I need to present this information clearly to the user. Let me check if there's any additional info needed or if the answer is sufficient. Since the output is two files, I should state them in a friendly manner. Make sure to mention the working directory as /tmp, which is part of the shell command. Alright, that should cover it.\n","type":"reasoning_text"}],"encrypted_content":""}}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"text":"The files in the `/tmp` directory are:\n- `a.txt`\n- `b.txt`"}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","item_id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","output_index":1,"content_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":"The files in the `/tmp` directory are:\n- `a.txt`\n- `b.txt`"}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":1,"item":{"type":"message","status":"completed","id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"The files in the `/tmp` directory are:\n- `a.txt`\n- `b.txt`"}],"role":"assistant"}}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_FNKWt3LeAgSQE9X8yDYKKWl2F7BTc1fC","object":"response","created_at":1796272459,"status":"completed","model":"m","output":[{"id":"rs_TBTzXuO7awBS3a5PkRRlwpLOPlKNSOYm","summary":[],"type":"reasoning","content":[{"text":"Okay, the user asked to list the files in /tmp using the shell tool. I called the shell function with the command \"ls /tmp\" and got the output showing two files: a.txt and b.txt. Now I need to present this information clearly to the user. Let me check if there's any additional info needed or if the answer is sufficient. Since the output is two files, I should state them in a friendly manner. Make sure to mention the working directory as /tmp, which is part of the shell command. Alright, that should cover it.\n","type":"reasoning_text"}],"encrypted_content":""},{"type":"message","status":"completed","id":"msg_mQ5vyeHGhosQgxgKyF1ewWfcpJL1Zxvy","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"The files in the `/tmp` directory are:\n- `a.txt`\n- `b.txt`"}],"role":"assistant"}],"usage":{"input_tokens":233,"output_tokens":140,"total_tokens":373,"input_tokens_details":{"cached_tokens":192}}},"timings":{"cache_n":192,"prompt_n":41,"prompt_ms":94.965,"prompt_per_token_ms":2.316219512195122,"prompt_per_second":431.7380087400621,"predicted_n":140,"predicted_ms":1163.944,"predicted_per_token_ms":8.373697841726619,"predicted_per_second":119.42155292694494}}
+

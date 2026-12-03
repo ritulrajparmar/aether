@@ -1,0 +1,15 @@
+# engine.log excerpt (b12774, Qwen3-0.6B Q8_0, 4 slots), soak run 2026-12-03; filtered to the unload
+2026-12-03T03:56:54.274Z out [51559] 2.46.775.579 I slot launch_slot_: id  3 | task 21383 | processing task, is_child = 0
+2026-12-03T03:56:54.322Z err 2.47.497.791 I srv        unload: stopping model instance name=soak
+2026-12-03T03:56:54.322Z out [51559] 2.46.823.611 I srv    operator(): exit command received, exiting...
+2026-12-03T03:56:54.324Z out [51559] 2.46.825.739 I srv    operator(): operator(): cleaning up before exit...
+2026-12-03T03:56:54.881Z err 2.48.056.453 W srv    operator(): got exception: {"error":{"code":500,"message":"request cancelled while waiting for model name=soak","type":"server_error"}}
+2026-12-03T03:56:54.892Z err 2.48.067.332 W srv    operator(): got exception: {"error":{"code":500,"message":"request cancelled while waiting for model name=soak","type":"server_error"}}
+2026-12-03T03:56:55.335Z out [51559] 2.47.836.077 W srv          stop: cancel task, id_task = 21383
+2026-12-03T03:57:04.325Z err 2.57.500.427 W srv           run: force-killing child process for name=soak after timeout
+2026-12-03T03:57:04.398Z err 2.57.573.479 I srv           run: instance name=soak exited with status 1
+2026-12-03T03:57:04.398Z err 2.57.573.532 I srv  ensure_model: slot available, loading queued model name=soak
+2026-12-03T03:57:04.585Z err 2.57.761.158 W srv    operator(): got exception: {"error":{"code":500,"message":"request cancelled while waiting for model name=soak","type":"server_error"}}
+
+# aetherd recorder row for the in-flight request (ts_ms = request start, 2026-12-03T03:56:54.107Z)
+{"ts_ms": 1796270214107, "client": "soak-interactive", "path": "/v1/chat/completions", "model": "soak", "stream": 0, "status": 500, "total_ms": 10290, "queue_ms": 111, "completed": 1}
