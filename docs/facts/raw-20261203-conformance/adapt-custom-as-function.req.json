@@ -1,0 +1,86 @@
+{
+ "model": "m",
+ "stream": true,
+ "input": [
+  {
+   "type": "message",
+   "role": "developer",
+   "content": [
+    {
+     "type": "input_text",
+     "text": "You are Codex, a coding agent. Use tools."
+    }
+   ]
+  },
+  {
+   "type": "message",
+   "role": "user",
+   "content": [
+    {
+     "type": "input_text",
+     "text": "Create a file a.txt containing hi, using the apply_patch tool."
+    }
+   ]
+  }
+ ],
+ "tools": [
+  {
+   "type": "function",
+   "name": "shell",
+   "description": "Runs a shell command.",
+   "strict": false,
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "command": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "workdir": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "command"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "type": "function",
+   "name": "apply_patch",
+   "description": "Use apply_patch to edit files. This is a FREEFORM tool.\n\nPut the complete tool input in the `input` string. It must follow this Lark grammar:\nstart: begin_patch hunk+ end_patch\nbegin_patch: \"*** Begin Patch\" LF\nend_patch: \"*** End Patch\" LF?\nhunk: /(.+\\n)+/\n%import common.LF",
+   "strict": false,
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "input": {
+      "type": "string",
+      "description": "The raw tool input."
+     }
+    },
+    "required": [
+     "input"
+    ],
+    "additionalProperties": false
+   }
+  }
+ ],
+ "tool_choice": "auto",
+ "parallel_tool_calls": false,
+ "reasoning": {
+  "effort": "medium",
+  "summary": "auto"
+ },
+ "store": false,
+ "include": [
+  "reasoning.encrypted_content"
+ ],
+ "prompt_cache_key": "0193-session",
+ "text": {
+  "verbosity": "medium"
+ },
+ "temperature": 0
+}

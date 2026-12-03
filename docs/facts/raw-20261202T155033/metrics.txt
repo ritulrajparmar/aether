@@ -1,0 +1,9 @@
+$ curl -H Authorization: Bearer probe-d0418a1001684ba12012646fbef0aec7 http://127.0.0.1:62327/metrics
+HTTP/1.1 400 Bad Request
+Server: llama.cpp
+Access-Control-Allow-Origin: 
+Content-Type: application/json; charset=utf-8
+Connection: close
+Content-Length: 104
+
+{"error":{"code":400,"message":"model name is missing from the request","type":"invalid_request_error"}}
