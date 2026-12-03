@@ -1,8 +1,10 @@
 //! Gateway gate tests (HANDOFF.md, Gate 1): auth, DNS-rebinding defence, header-preserving
 //! passthrough, recorder warnings, engine-state handling.
 
+use aetherd::clients::ClientStore;
 use aetherd::gateway::{self, AppInner, Upstream};
 use aetherd::recorder::Recorder;
+use aetherd::scheduler::{Scheduler, SchedulerConfig};
 use aetherd::supervisor::EngineState;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
@@ -61,9 +63,15 @@ async fn mock_upstream(seen: Seen) -> String {
 }
 
 fn state(upstream: Upstream, recorder: Recorder) -> Arc<AppInner> {
+    // These tests only use the admin token; an empty client store in a throwaway dir.
+    let dir = tempfile::tempdir().unwrap();
+    let clients = ClientStore::open(&dir.path().join("clients.db")).unwrap();
+    std::mem::forget(dir);
     Arc::new(AppInner {
         port: PORT,
         token: TOKEN.into(),
+        clients,
+        scheduler: Scheduler::new(SchedulerConfig::default()),
         upstream,
         http: gateway::http_client(),
         recorder,

@@ -4,3 +4,4 @@ docs/facts/raw-*/probe.key
 *.db
 *.db-wal
 *.db-shm
+/.engines
